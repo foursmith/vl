@@ -108,6 +108,9 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 		{commandFocus, true, []tea.KeyPressMsg{keypress(tea.KeyF2)}, func(m *Model, _ tea.Cmd) bool {
 			return !m.sidebar && m.modal == ""
 		}},
+		{commandNewFile, true, []tea.KeyPressMsg{keypress('c')}, func(m *Model, _ tea.Cmd) bool {
+			return m.modal == "newFile" && m.input.Focused()
+		}},
 		{commandRenameEntry, true, []tea.KeyPressMsg{keypress('i')}, func(m *Model, _ tea.Cmd) bool {
 			return m.modal == "renameEntry" && m.input.Value() == "file1.go" && m.input.Position() == 0
 		}},
@@ -507,8 +510,15 @@ func TestCommitShortcutRequiresChangesFocus(t *testing.T) {
 	for _, view := range []section{explorer, search, history, pullRequests, changes} {
 		m.section, m.sidebar = view, view != changes
 		press(m, "c")
-		if m.modal == "commit" {
-			t.Fatalf("commit opened in section %v with sidebar focus %t", view, m.sidebar)
+		want := ""
+		if view == explorer {
+			want = "newFile"
+		}
+		if m.modal != want {
+			t.Fatalf("c opened %q in section %v with sidebar focus %t, want %q", m.modal, view, m.sidebar, want)
+		}
+		if m.modal != "" {
+			press(m, "esc")
 		}
 	}
 	m.sidebar = true

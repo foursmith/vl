@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"path/filepath"
 	"strings"
 
@@ -18,6 +19,17 @@ type contextMenu struct {
 }
 
 type contextMenuLayout struct{ x, y, width, count int }
+
+func (l contextMenuLayout) bounds() image.Rectangle {
+	return image.Rect(l.x, l.y, l.x+l.width, l.y+l.count+2)
+}
+
+func (l contextMenuLayout) indexAt(x, y int) int {
+	if image.Pt(x, y).In(l.bounds().Inset(1)) {
+		return y - l.y - 1
+	}
+	return -1
+}
 
 func (m *Model) contextMenuLayout() contextMenuLayout {
 	menu := m.contextMenu
@@ -100,18 +112,16 @@ func (m *Model) contextMenuInput(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, false
 		}
 		if msg.Button == tea.MouseLeft {
-			l := m.contextMenuLayout()
-			if msg.X > l.x && msg.X < l.x+l.width-1 && msg.Y > l.y && msg.Y <= l.y+l.count {
-				menu.selected = menu.top + msg.Y - l.y - 1
+			if index := m.contextMenuLayout().indexAt(msg.X, msg.Y); index >= 0 {
+				menu.selected = menu.top + index
 				return m.runContextMenu(), true
 			}
 			m.contextMenu = nil
 		}
 		return nil, true
 	case tea.MouseMotionMsg:
-		l := m.contextMenuLayout()
-		if msg.X > l.x && msg.X < l.x+l.width-1 && msg.Y > l.y && msg.Y <= l.y+l.count {
-			menu.selected = menu.top + msg.Y - l.y - 1
+		if index := m.contextMenuLayout().indexAt(msg.X, msg.Y); index >= 0 {
+			menu.selected = menu.top + index
 		}
 		return nil, true
 	case tea.MouseWheelMsg:
@@ -273,7 +283,9 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 				}
 			}
 			add(m.tr("Paste"), sidebarKeys.Paste.Help().Key, bind(m.pasteEntryPrompt))
-			add(m.tr("New File…"), "", bind(func() tea.Cmd { return m.newEntry(false) }))
+			create := m.commandAction(commandNewFile, "New File…", "", "")
+			create.run = bind(create.run)
+			actions = append(actions, create)
 			add(m.tr("New Folder…"), "", bind(func() tea.Cmd { return m.newEntry(true) }))
 			if hasEntryPath {
 				rename := m.commandAction(commandRenameEntry, "Rename…", "", "")

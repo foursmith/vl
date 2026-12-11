@@ -81,7 +81,7 @@ func (m *Model) actions() []action {
 		m.commandAction(commandRecent, "File: Open Recent Workspace", "", ""),
 
 		m.commandAction(commandExplorer, "View: Show Explorer", "", ""),
-		{"explorer.newFile", m.tr("Explorer: New File"), "", "", func() tea.Cmd { return m.newEntry(false) }},
+		m.commandAction(commandNewFile, "Explorer: New File", "", ""),
 		{"explorer.newFolder", m.tr("Explorer: New Folder"), "", "", func() tea.Cmd { return m.newEntry(true) }},
 		m.commandAction(commandRenameEntry, "Explorer: Rename", renameReason, ""),
 		{"search.replace", m.tr("Search: Replace in Files"), "", "", m.openReplace},
@@ -375,12 +375,10 @@ func (m *Model) updateModal(msg tea.KeyPressMsg) tea.Cmd {
 				args = append(args, "-m", value)
 			}
 			return m.gitOperationInRepository(m.stashRepository, "Stash", args...)
-		case "newFile":
-			return m.createEntry(value, false)
+		case "newFile", "newFolder":
+			return m.createEntry(value, kind == "newFolder")
 		case "pasteFile":
 			return m.pasteEntry(value)
-		case "newFolder":
-			return m.createEntry(value, true)
 		case "renameEntry":
 			return m.renameEntry(renamePath, input)
 		}

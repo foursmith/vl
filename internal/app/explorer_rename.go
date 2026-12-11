@@ -19,7 +19,7 @@ type explorerRename struct {
 }
 
 func (m *Model) canRenameFocusedEntry() bool {
-	return m.sidebar && !m.outlineHasFocus() && !m.fileHistoryHasFocus() && m.selectedEntryPath() != ""
+	return m.explorerTreeFocused() && m.selectedEntryPath() != ""
 }
 
 func (m *Model) openRenameEntry(atEnd bool) tea.Cmd {

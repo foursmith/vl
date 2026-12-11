@@ -112,13 +112,17 @@ func (m *Model) revealDocument(path string) tea.Cmd {
 	m.section = explorer
 	m.sidebarVisible = true
 	delete(m.sidebarCollapsed, explorerRootKey)
-	for parent := filepath.ToSlash(filepath.Dir(path)); parent != "." && parent != "/"; parent = filepath.ToSlash(filepath.Dir(parent)) {
-		m.expanded[parent] = true
-	}
+	m.expandExplorerParents(path)
 	m.revealPath = path
 	m.rebuildItems()
 	m.resize()
 	return m.refreshTree()
+}
+
+func (m *Model) expandExplorerParents(path string) {
+	for parent := filepath.Dir(filepath.Clean(path)); parent != "." && parent != string(filepath.Separator); parent = filepath.Dir(parent) {
+		m.expanded[filepath.ToSlash(parent)] = true
+	}
 }
 
 func (m *Model) refreshTree() tea.Cmd {
@@ -245,6 +249,10 @@ func (m *Model) selectedEntryParent() string {
 	return "."
 }
 
+func (m *Model) explorerTreeFocused() bool {
+	return m.sidebar && m.section == explorer && !m.outlineHasFocus() && !m.fileHistoryHasFocus()
+}
+
 func (m *Model) newEntry(directory bool) tea.Cmd {
 	path := ""
 	if parent := m.selectedEntryParent(); parent != "." {
@@ -259,15 +267,18 @@ func (m *Model) newEntry(directory bool) tea.Cmd {
 }
 
 func (m *Model) createEntry(path string, directory bool) tea.Cmd {
-	if err := files.Create(m.repo.WorkspaceRoot(), path, directory); err != nil {
+	directory = directory || strings.HasSuffix(path, "/")
+	root := m.repo.WorkspaceRoot()
+	if err := files.Create(root, path, directory); err != nil {
 		m.notice = m.tr(err.Error())
 		return nil
 	}
-	for parent := filepath.ToSlash(filepath.Dir(path)); parent != "." && parent != "/"; parent = filepath.ToSlash(filepath.Dir(parent)) {
-		m.expanded[parent] = true
+	if m.section == explorer {
+		delete(m.sidebarCollapsed, explorerRootKey)
 	}
+	m.expandExplorerParents(path)
 	if !directory {
-		m.openFile(filepath.Join(m.repo.WorkspaceRoot(), path))
+		m.openFile(filepath.Join(root, path))
 	}
 	return m.refresh()
 }

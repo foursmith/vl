@@ -75,6 +75,7 @@
 
 | 按键 | 操作 |
 | --- | --- |
+| `c` | 在选中的目录或选中文件所在的目录新建文件。路径以 `/` 结尾时新建文件夹。不存在的父目录会自动创建。 |
 | `i` / `a` | 在原目录中重命名所选文件或文件夹。`i` 把光标放在名称开头，`a` 把光标放在完整名称的末尾，包括扩展名。 |
 | `yy`，然后 `p` | 复制选中的文件或文件夹，再粘贴到选中的目录，或选中文件所在的目录。粘贴前确认路径。 |
 | `dd` / `Delete` | 确认后删除所选条目。 |
@@ -185,6 +186,7 @@
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
   {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
+  {"command": "explorer.newFile", "keys": "c"},
   {"command": "explorer.rename", "keys": "i"},
   {"command": "explorer.renameAtEnd", "keys": "a"},
   {"command": "file.save", "keys": "Ctrl+S"},

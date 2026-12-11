@@ -16,6 +16,10 @@ type nativeImagePlacement struct {
 	id, x, y, columns, rows int
 }
 
+func (p nativeImagePlacement) bounds() image.Rectangle {
+	return image.Rect(p.x, p.y, p.x+p.columns, p.y+p.rows)
+}
+
 type nativeImageFrame struct {
 	width, height int
 	placements    []nativeImagePlacement
@@ -25,7 +29,7 @@ type nativeImageFrame struct {
 
 func (m *Model) nativeImageFrame() *nativeImageFrame {
 	frame := &nativeImageFrame{width: m.width, height: m.height}
-	if m.kittySupported || !m.imageProtocol.graphics || m.modal != "" || m.contextMenu != nil {
+	if m.kittySupported || !m.imageProtocol.graphics || m.modal != "" {
 		return frame
 	}
 	if raster := m.minimapRaster; raster != nil && raster.upload != nil && raster.upload.sent &&
@@ -50,6 +54,13 @@ func (m *Model) nativeImageFrame() *nativeImageFrame {
 			y: bounds.Min.Y + (bounds.Dy()-region.Rows)/2, columns: region.Columns, rows: region.Rows,
 		})
 	})
+	if m.contextMenu != nil {
+		menu := m.contextMenuLayout().bounds()
+		// Classic placements draw over the text frame, including menu borders.
+		frame.placements = slices.DeleteFunc(frame.placements, func(placement nativeImagePlacement) bool {
+			return placement.bounds().Overlaps(menu)
+		})
+	}
 	return frame
 }
 

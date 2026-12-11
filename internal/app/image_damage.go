@@ -67,7 +67,7 @@ func (t *imageDamageTracker) touch(left, top, right, bottom int) {
 	}
 	area := image.Rect(left, top, right, bottom)
 	for _, p := range t.placements {
-		if area.Overlaps(image.Rect(p.x, p.y, p.x+p.columns, p.y+p.rows)) {
+		if area.Overlaps(p.bounds()) {
 			t.damaged[p.id] = true
 		}
 	}

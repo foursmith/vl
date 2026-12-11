@@ -36,13 +36,16 @@ func TestTreeIsLazyIncludesIgnoredCandidatesAndSkipsGitMetadata(t *testing.T) {
 func TestCreateDoesNotOverwriteOrEscapeWorkspace(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()
-	if err := Create(root, "folder", true); err != nil {
+	if err := Create(root, "folder/subfolder", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := Create(root, "folder/new.go", false); err != nil {
+	if err := Create(root, "folder/subfolder", true); !os.IsExist(err) {
+		t.Fatalf("existing folder: %v", err)
+	}
+	if err := Create(root, "folder/nested/new.go", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := Create(root, "folder/new.go", false); err == nil {
+	if err := Create(root, "folder/nested/new.go", false); err == nil {
 		t.Fatal("overwrote existing file")
 	}
 	for _, path := range []string{"../escape", ".git/config", filepath.Join(outside, "outside")} {
@@ -51,7 +54,7 @@ func TestCreateDoesNotOverwriteOrEscapeWorkspace(t *testing.T) {
 		}
 	}
 	if err := os.Symlink(outside, filepath.Join(root, "link")); err == nil {
-		if err = Create(root, "link/outside", false); err == nil {
+		if err = Create(root, "link/nested/outside", false); err == nil {
 			t.Fatal("followed symlink outside workspace")
 		}
 	}

@@ -89,6 +89,14 @@ func TestClassicKittyMinimapReusesPixelsAcrossInteractions(t *testing.T) {
 		!strings.Contains(output.String(), place) || strings.Contains(output.String(), "f=100") {
 		t.Fatal("scrolling did not retain and restore the existing minimap pixels")
 	}
+	m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: want.x, Y: want.y})
+	if frame() != "" || m.contextMenu == nil || len(r.imageFrame.Load().placements) != 0 || !strings.Contains(output.String(), "a=d,d=i") {
+		t.Fatal("context menu did not hide the minimap it overlaps")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if frame() != "" || !strings.Contains(output.String(), place) || strings.Contains(output.String(), "f=100") {
+		t.Fatal("closing the context menu did not restore the cached minimap")
+	}
 	m.openPalette()
 	if frame() != "" || len(r.imageFrame.Load().placements) != 0 || !strings.Contains(output.String(), "a=d,d=i") || strings.Contains(output.String(), "a=p") {
 		t.Fatal("classic minimap covered the palette or discarded its pixel data")

@@ -142,7 +142,7 @@ func (g *componentGallery) initStoryMenu(m *Model, kind string) {
 	case "explorer":
 		add("Copy", "yy")
 		add("Paste", "p")
-		add("New File…", "")
+		add("New File…", "c")
 		add("New Folder…", "")
 		add("Rename…", "i")
 		add("Refresh", "F5")

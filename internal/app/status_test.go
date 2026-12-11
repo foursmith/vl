@@ -108,7 +108,7 @@ func TestStatusHintsFollowPreviewFocusAndFitNarrowWidth(t *testing.T) {
 	m.openDocument("file0.go", true)
 	m.items[0].file = m.document().Path
 	m.Update(tea.WindowSizeMsg{Width: 180, Height: 24})
-	if got := statusPart(t, m, "notice").text; got != "Enter Keep Preview · F2 Focus Editor · i / a Rename" {
+	if got := statusPart(t, m, "notice").text; got != "Enter Keep Preview · F2 Focus Editor · i / a Rename · c New File" {
 		t.Fatalf("preview hints = %q", got)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 18})

@@ -159,9 +159,8 @@ func (g *componentGallery) clickPopup(m *Model, x, y int) {
 			m.clickInput(&m.input, input, x, y)
 		}
 	case m.contextMenu != nil:
-		l := m.contextMenuLayout()
-		if x > l.x && x < l.x+l.width-1 && y > l.y && y <= l.y+l.count {
-			m.contextMenu.selected = m.contextMenu.top + y - l.y - 1
+		if index := m.contextMenuLayout().indexAt(x, y); index >= 0 {
+			m.contextMenu.selected = m.contextMenu.top + index
 			g.chooseMenu(m)
 		}
 	default:

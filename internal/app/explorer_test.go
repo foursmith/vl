@@ -172,26 +172,49 @@ func TestExplorerCreatesFilesAndFolders(t *testing.T) {
 	m := explorerWorkspace(t)
 	t.Cleanup(m.Close)
 	m.selected = m.sidebarRowWithKey("cmd")
-	m.newEntry(false)
+	press(m, "c")
 	l := m.dialogLayout()
 	top := strings.Split(plain(m.View().Content), "\n")[l.y]
-	if len(l.content) != 1 || !strings.Contains(top, "╭─ New File ─") || strings.TrimSpace(plain(l.content[0])) != "cmd/" {
-		t.Fatalf("new file dialog must show a border title and a single path input: %q", top)
+	if m.modal != "newFile" || len(l.content) != 1 || !strings.Contains(top, "╭─ New File ─") || strings.TrimSpace(plain(l.content[0])) != "cmd/" {
+		t.Fatalf("new file dialog must show a single path input with the selected directory: %q, %q", top, l.content)
 	}
-	m.Update(tea.PasteMsg{Content: "created.go"})
+	m.Update(tea.PasteMsg{Content: "nested/created.go"})
 	drain(t, m, press(m, "enter"))
-	created := filepath.Join(m.repo.Root, "cmd", "created.go")
+	created := filepath.Join(m.repo.Root, "cmd", "nested", "created.go")
 	if _, err := os.Stat(created); err != nil {
 		t.Fatalf("new file was not created: %v", err)
 	}
 	if m.document() == nil || m.document().Path != created {
 		t.Fatal("new file was not opened")
 	}
+	press(m, "c")
+	if m.modal != "" {
+		t.Fatal("editor focus intercepted the Vim change key")
+	}
+	m.sidebar = true
+	m.selected = m.sidebarRowWithKey("cmd/nested/created.go")
+	press(m, "c")
+	if m.modal != "newFile" || m.input.Value() != "cmd/nested/" {
+		t.Fatal("new entry did not start in the selected file's directory")
+	}
+	press(m, "esc")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF7})
+	m.selected = 0
+	press(m, "c")
+	if m.modal != "newFile" || m.input.Value() != "cmd/nested/" {
+		t.Fatal("context menu shortcut did not use its original directory")
+	}
+	m.Update(tea.PasteMsg{Content: "empty/deep/"})
+	drain(t, m, press(m, "enter"))
+	info, err := os.Stat(filepath.Join(m.repo.Root, "cmd", "nested", "empty", "deep"))
+	if err != nil || !info.IsDir() || m.sidebarRowWithKey("cmd/nested/empty/deep") < 0 || m.document() == nil || m.document().Path != created {
+		t.Fatalf("nested folder was not created and shown in the tree: %v", err)
+	}
 	m.selected = 0
 	m.newEntry(true)
 	m.input.SetValue("new-folder")
 	drain(t, m, press(m, "enter"))
-	info, err := os.Stat(filepath.Join(m.repo.Root, "new-folder"))
+	info, err = os.Stat(filepath.Join(m.repo.Root, "new-folder"))
 	if err != nil || !info.IsDir() {
 		t.Fatalf("new folder: %v", err)
 	}

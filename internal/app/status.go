@@ -184,6 +184,9 @@ func (m *Model) statusHints() []string {
 			if len(renameKeys) > 0 {
 				hints = append(hints, strings.Join(renameKeys, " / ")+" "+m.tr("Rename"))
 			}
+			if key := m.commandShortcutHint(commandNewFile); key != "" {
+				hints = append(hints, key+" "+m.tr("New File"))
+			}
 			return hints
 		}
 		return nil

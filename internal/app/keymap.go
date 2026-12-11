@@ -57,6 +57,7 @@ var workbenchKeybindings = []workbenchShortcut{
 	{id: sidebarRefreshRuleID, binding: binding("r", "Refresh", "r", "R", "shift+r"), command: commandRefresh, when: func(m *Model) bool {
 		return m.sidebar && m.section != search
 	}},
+	{binding: binding("c", "New File", "c"), context: workspaceOnly, command: commandNewFile, when: (*Model).explorerTreeFocused},
 	{binding: binding("i", "Rename", "i"), context: workspaceOnly, command: commandRenameEntry, when: (*Model).canRenameFocusedEntry},
 	{binding: binding("a", "Rename", "a"), context: workspaceOnly, command: commandRenameAtEnd, when: (*Model).canRenameFocusedEntry},
 	{context: workspaceOnly, command: commandDiffLayout},

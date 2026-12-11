@@ -99,6 +99,9 @@ func Create(root, path string, directory bool) error {
 		return err
 	}
 	defer dir.Close()
+	if err := dir.MkdirAll(filepath.Dir(clean), 0755); err != nil {
+		return err
+	}
 	if directory {
 		return dir.Mkdir(clean, 0755)
 	}

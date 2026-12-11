@@ -140,7 +140,7 @@ func TestImageOutputPreservesTerminalFile(t *testing.T) {
 	}
 }
 
-func TestClassicKittySidebarHoverKeepsImagePlacements(t *testing.T) {
+func TestClassicKittySidebarKeepsImagePlacements(t *testing.T) {
 	for _, minimap := range []bool{false, true} {
 		for _, right := range []bool{false, true} {
 			t.Run(fmt.Sprintf("minimap=%v/right=%v", minimap, right), func(t *testing.T) {
@@ -202,6 +202,16 @@ func TestClassicKittySidebarHoverKeepsImagePlacements(t *testing.T) {
 					if strings.Contains(output.String(), "\x1b_G") {
 						t.Fatalf("sidebar hover disturbed image placement: %q", output.String())
 					}
+				}
+				placement := r.imageFrame.Load().placements[0]
+				output.Reset()
+				m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: m.sideX() + 2, Y: headerHeight})
+				frame()
+				if m.contextMenu == nil || len(r.imageFrame.Load().placements) != 1 || r.imageFrame.Load().placements[0] != placement {
+					t.Fatal("sidebar context menu changed an unrelated image placement")
+				}
+				if strings.Contains(output.String(), "a=d,d=i") || strings.Contains(output.String(), "f=100") {
+					t.Fatal("sidebar context menu deleted or reuploaded unrelated pixels")
 				}
 			})
 		}

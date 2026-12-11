@@ -75,6 +75,7 @@ Use `h` / `←` to select the parent without changing its fold state. Use `l` / 
 
 | Press | To |
 | --- | --- |
+| `c` | Create a file in the selected folder or the selected file's directory. Enter a path ending in `/` to create a folder. Missing parent folders are created automatically. |
 | `i` / `a` | Rename the selected file or folder in its current directory. `i` puts the cursor before the full name and `a` puts it after the full name, including any extension. |
 | `yy`, then `p` | Copy the selected file or folder, then paste into the selected folder or the selected file's directory. Confirm the destination path before pasting. |
 | `dd` / `Delete` | Delete the selected item after confirmation. |
@@ -185,6 +186,7 @@ Run **Preferences: Open Keyboard Shortcuts File** from the command palette to ed
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
   {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
+  {"command": "explorer.newFile", "keys": "c"},
   {"command": "explorer.rename", "keys": "i"},
   {"command": "explorer.renameAtEnd", "keys": "a"},
   {"command": "file.save", "keys": "Ctrl+S"},
