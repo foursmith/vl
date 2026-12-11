@@ -29,6 +29,8 @@ const (
 	commandReload          commandID = "app.reload"
 	commandSearch          commandID = "workspace.findInFiles"
 	commandExplorer        commandID = "view.explorer"
+	commandRenameEntry     commandID = "explorer.rename"
+	commandRenameAtEnd     commandID = "explorer.renameAtEnd"
 	commandChanges         commandID = "view.changes"
 	commandHistory         commandID = "view.history"
 	commandPullRequests    commandID = "view.pullRequests"
@@ -91,6 +93,8 @@ func (m *Model) executeCommand(id commandID, tabKey string) tea.Cmd {
 		return m.openSearch()
 	case commandExplorer:
 		return m.selectSection(explorer)
+	case commandRenameEntry, commandRenameAtEnd:
+		return m.openRenameEntry(id == commandRenameAtEnd)
 	case commandChanges:
 		return m.selectSection(changes)
 	case commandHistory:

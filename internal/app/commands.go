@@ -73,12 +73,17 @@ func (m *Model) actions() []action {
 	} else if m.gitUnavailable {
 		fileHistory.disabled = m.tr("Git is not available")
 	}
+	var renameReason string
+	if m.selectedEntryPath() == "" {
+		renameReason = m.tr("Select a file or folder in Explorer")
+	}
 	actions := []action{
 		m.commandAction(commandRecent, "File: Open Recent Workspace", "", ""),
 
 		m.commandAction(commandExplorer, "View: Show Explorer", "", ""),
 		{"explorer.newFile", m.tr("Explorer: New File"), "", "", func() tea.Cmd { return m.newEntry(false) }},
 		{"explorer.newFolder", m.tr("Explorer: New Folder"), "", "", func() tea.Cmd { return m.newEntry(true) }},
+		m.commandAction(commandRenameEntry, "Explorer: Rename", renameReason, ""),
 		{"search.replace", m.tr("Search: Replace in Files"), "", "", m.openReplace},
 		m.commandAction(commandSearch, "Search: Find in Files", "", ""),
 		m.commandAction(commandChanges, "View: Changes", "", ""),
@@ -340,11 +345,13 @@ func (m *Model) updateModal(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if matchesShortcut(k, pickerKeys.Accept) && !m.isPicker() {
-		if m.modal == "commit" && strings.TrimSpace(m.input.Value()) == "" {
+		kind, input := m.modal, m.input.Value()
+		value := strings.TrimSpace(input)
+		if kind == "commit" && value == "" {
 			return nil
 		}
 		m.rememberCommitDraft()
-		kind, value := m.modal, strings.TrimSpace(m.input.Value())
+		renamePath := m.renamePath
 		m.dismissDialog()
 		switch kind {
 		case "commit":
@@ -379,6 +386,8 @@ func (m *Model) updateModal(msg tea.KeyPressMsg) tea.Cmd {
 			return m.pasteEntry(value)
 		case "newFolder":
 			return m.createEntry(value, true)
+		case "renameEntry":
+			return m.renameEntry(renamePath, input)
 		}
 		return nil
 	}

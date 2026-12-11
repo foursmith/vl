@@ -105,6 +105,15 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 			return !m.sidebarVisible
 		}},
 		{commandFocus, false, []tea.KeyPressMsg{keypress(tea.KeyF2)}, sidebarSection(explorer)},
+		{commandFocus, true, []tea.KeyPressMsg{keypress(tea.KeyF2)}, func(m *Model, _ tea.Cmd) bool {
+			return !m.sidebar && m.modal == ""
+		}},
+		{commandRenameEntry, true, []tea.KeyPressMsg{keypress('i')}, func(m *Model, _ tea.Cmd) bool {
+			return m.modal == "renameEntry" && m.input.Value() == "file1.go" && m.input.Position() == 0
+		}},
+		{commandRenameAtEnd, true, []tea.KeyPressMsg{keypress('a')}, func(m *Model, _ tea.Cmd) bool {
+			return m.modal == "renameEntry" && m.input.Value() == "file1.go" && m.input.Position() == len("file1.go")
+		}},
 		{commandRefresh, false, []tea.KeyPressMsg{keypress(tea.KeyF5)}, refresh},
 		{commandRefresh, true, []tea.KeyPressMsg{keypress('r'), keypress('R'), {Code: 'r', Mod: tea.ModShift}}, refresh},
 		{commandToggleWordWrap, false, []tea.KeyPressMsg{{Code: 'z', Mod: tea.ModAlt}}, func(m *Model, _ tea.Cmd) bool {
@@ -147,6 +156,10 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 		m.openFile("file0.go")
 		m.openFile("file1.go")
 		m.sidebar = test.sidebar
+		if test.sidebar {
+			m.items = []item{{key: "file1.go", file: "file1.go"}}
+			m.selected = 0
+		}
 		if defaultWorkbenchKeymap.byID[string(test.command)].has(diffInput) || test.command == commandDiffLayout {
 			showShortcutTestDiff(m)
 		}

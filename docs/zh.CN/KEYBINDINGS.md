@@ -75,12 +75,15 @@
 
 | 按键 | 操作 |
 | --- | --- |
+| `i` / `a` | 在原目录中重命名所选文件或文件夹。`i` 把光标放在名称开头，`a` 把光标放在完整名称的末尾，包括扩展名。 |
 | `yy`，然后 `p` | 复制选中的文件或文件夹，再粘贴到选中的目录，或选中文件所在的目录。粘贴前确认路径。 |
 | `dd` / `Delete` | 确认后删除所选条目。 |
 | `L` | 拆开选中的紧凑文件夹路径。 |
 | `o` / `t` | 切换 Markdown 大纲 / 文件时间线焦点。 |
 
 文件操作每次处理一个条目，选中文件夹时也处理子项。复制前先保存源文件。粘贴限当前工作区，保护已有目标，跳过 `.git`，拒绝符号链接和特殊文件。
+
+也可从文件或文件夹的菜单选择「重命名…」，或从命令面板执行「资源管理器：重命名」。已经打开的标签页会切换到新路径，未保存的更改留在编辑缓冲区。重命名会保护已有目标，并阻止会破坏 Git 子模块或关联工作树的移动。
 
 在大纲或时间线用 `j` / `k` 选择，`Enter` / `l` / `→` 跳到章节或保留历史 Diff，`h` / `←` 收起面板，`Esc` 回到文件树焦点。大纲和时间线交替展开。也可从文件菜单或命令面板打开「查看文件历史」。
 
@@ -182,6 +185,8 @@
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
   {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
+  {"command": "explorer.rename", "keys": "i"},
+  {"command": "explorer.renameAtEnd", "keys": "a"},
   {"command": "file.save", "keys": "Ctrl+S"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},

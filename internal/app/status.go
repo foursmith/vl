@@ -161,20 +161,28 @@ func (m *Model) statusHints() []string {
 				}
 				hints = append(hints, sidebarKeys.FocusFileHistory.Help().Key+" "+m.tr("Timeline"))
 			}
-			if m.activeTab < 0 || !m.tabs[m.activeTab].preview {
-				return hints
-			}
-			if entry != nil && entry.file != "" {
-				path := entry.file
-				if !filepath.IsAbs(path) {
-					path = filepath.Join(m.repo.WorkspaceRoot(), path)
+			if m.activeTab >= 0 && m.tabs[m.activeTab].preview {
+				if entry != nil && entry.file != "" {
+					path := entry.file
+					if !filepath.IsAbs(path) {
+						path = filepath.Join(m.repo.WorkspaceRoot(), path)
+					}
+					if m.tabs[m.activeTab].path() == path {
+						hints = append(hints, sidebarKeys.Open.Help().Key+" "+m.tr("Keep Preview"))
+					}
 				}
-				if m.tabs[m.activeTab].path() == path {
-					hints = append(hints, sidebarKeys.Open.Help().Key+" "+m.tr("Keep Preview"))
+				if key := m.commandShortcutHint(commandFocus); key != "" {
+					hints = append(hints, key+" "+m.tr("Focus Editor"))
 				}
 			}
-			if key := m.commandShortcutHint(commandFocus); key != "" {
-				hints = append(hints, key+" "+m.tr("Focus Editor"))
+			var renameKeys []string
+			for _, command := range [...]commandID{commandRenameEntry, commandRenameAtEnd} {
+				if key := m.commandShortcutHint(command); key != "" {
+					renameKeys = append(renameKeys, key)
+				}
+			}
+			if len(renameKeys) > 0 {
+				hints = append(hints, strings.Join(renameKeys, " / ")+" "+m.tr("Rename"))
 			}
 			return hints
 		}

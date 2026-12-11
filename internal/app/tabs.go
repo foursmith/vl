@@ -58,6 +58,10 @@ func (m *Model) openFileTab(path string, preview bool) int {
 			return i
 		}
 	}
+	if m.renameInProgress != nil && m.renameInProgress.contains(abs) {
+		m.notice = m.tr("Wait for the rename to finish")
+		return -1
+	}
 	if imagepreview.Supported(abs) {
 		im, err := imagepreview.Open(m.ctx, abs)
 		if err != nil {
@@ -313,6 +317,13 @@ func (t *tab) close() {
 	t.editorDiff.invalidate()
 	t.highlightJob.stop()
 	t.minimap.stopHighlight()
+	t.clearMarkdown()
+	if t.diff != nil {
+		t.diff.close()
+	}
+}
+
+func (t *tab) clearMarkdown() {
 	if cache := t.markdownImages; cache != nil {
 		if cache.cancel != nil {
 			cache.cancel()
@@ -326,9 +337,8 @@ func (t *tab) close() {
 			}
 		}
 	}
-	if t.diff != nil {
-		t.diff.close()
-	}
+	t.markdown, t.markdownImages = markdownLayout{}, nil
+	t.topImageOffset = 0
 }
 
 type tabSlot struct {

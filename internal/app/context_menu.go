@@ -254,6 +254,7 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 			m.selected = -1
 		}
 		section := m.section
+		hasEntryPath := m.selectedEntryPath() != ""
 		// Resolve the row again after refresh before running the action.
 		bind := func(run func() tea.Cmd) func() tea.Cmd {
 			return func() tea.Cmd {
@@ -295,6 +296,11 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 			add(m.tr("Paste"), sidebarKeys.Paste.Help().Key, bind(m.pasteEntryPrompt))
 			add(m.tr("New File…"), "", bind(func() tea.Cmd { return m.newEntry(false) }))
 			add(m.tr("New Folder…"), "", bind(func() tea.Cmd { return m.newEntry(true) }))
+			if hasEntryPath {
+				rename := m.commandAction(commandRenameEntry, "Rename…", "", "")
+				rename.run = bind(rename.run)
+				actions = append(actions, rename)
+			}
 			actions = append(actions, m.commandAction(commandRefresh, "Refresh", "", ""))
 			add(m.tr("Collapse Folders"), "", m.collapseFolders)
 		} else if m.section == changes && entry != nil {
@@ -340,7 +346,7 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 			add(m.tr("Manage Stashes…"), "", func() tea.Cmd { return m.openStashes(target) })
 		}
 		if entry != nil {
-			if m.selectedEntryPath() != "" {
+			if hasEntryPath {
 				label := m.tr("Delete…")
 				if entry.folder != "" {
 					label = m.tr("Delete Folder…")

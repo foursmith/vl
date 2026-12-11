@@ -115,7 +115,7 @@ func (m *Model) revealDocument(path string) tea.Cmd {
 	for parent := filepath.ToSlash(filepath.Dir(path)); parent != "." && parent != "/"; parent = filepath.ToSlash(filepath.Dir(parent)) {
 		m.expanded[parent] = true
 	}
-	m.revealFile = path
+	m.revealPath = path
 	m.rebuildItems()
 	m.resize()
 	return m.refreshTree()

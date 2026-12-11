@@ -10,8 +10,9 @@ import (
 // Sticky context and folding share one scope cache. Edits invalidate source
 // ranges, so reopen folds instead of hiding unrelated text at stale coordinates.
 func (t *tab) syncCodeScopes() {
-	if t.scopeText != t.doc.Text {
-		t.scopeText = t.doc.Text
+	ext := strings.ToLower(filepath.Ext(t.doc.Path))
+	if t.scopeText != t.doc.Text || t.scopeExt != ext {
+		t.scopeText, t.scopeExt = t.doc.Text, ext
 		t.scopes = codeScopes(t.doc.Path, t.doc.Text)
 		t.folds, t.foldRows = nil, nil
 		t.renderedRows = nil

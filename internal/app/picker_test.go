@@ -76,7 +76,7 @@ func TestQuickFileRevealsTreeAndKeepsEditorFocus(t *testing.T) {
 	cmd := m.openFileInExplorer(path)
 	m.selectSection(history)
 	drain(t, m, cmd)
-	if m.section != history || m.revealFile != "" {
+	if m.section != history || m.revealPath != "" {
 		t.Fatal("late tree response restored the old reveal")
 	}
 }
@@ -90,7 +90,7 @@ func TestFailedFileOpenDoesNotRevealPreviousDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"missing.go", "binary.dat"} {
-		if cmd := m.openFileInExplorer(path); cmd != nil || m.section != changes || m.document() != doc || m.revealFile != "" {
+		if cmd := m.openFileInExplorer(path); cmd != nil || m.section != changes || m.document() != doc || m.revealPath != "" {
 			t.Fatalf("failed open changed Explorer state: %s", path)
 		}
 	}

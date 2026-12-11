@@ -75,12 +75,15 @@ Use `h` / `←` to select the parent without changing its fold state. Use `l` / 
 
 | Press | To |
 | --- | --- |
+| `i` / `a` | Rename the selected file or folder in its current directory. `i` puts the cursor before the full name and `a` puts it after the full name, including any extension. |
 | `yy`, then `p` | Copy the selected file or folder, then paste into the selected folder or the selected file's directory. Confirm the destination path before pasting. |
 | `dd` / `Delete` | Delete the selected item after confirmation. |
 | `L` | Split the selected compact folder path. |
 | `o` / `t` | Focus or leave the Markdown outline / file timeline. |
 
 File operations act on one entry at a time, including its children if it is a folder. Save the source file before copying. Paste stays within the workspace, protects existing destinations, skips `.git`, and rejects symlinks and special files.
+
+You can also choose **Rename…** from the file or folder menu, or **Explorer: Rename** from the command palette. Open tabs follow the new paths and keep their unsaved edits. Rename protects existing destinations and blocks moves that would break a Git submodule or linked worktree.
 
 In the outline or timeline, `j` / `k` select a row, `Enter` / `l` / `→` jump to the heading or keep the history diff, `h` / `←` collapse the panel, and `Esc` returns focus to the tree. Expanding either panel collapses the other. The file menu and command palette also offer **Show File History**.
 
@@ -182,6 +185,8 @@ Run **Preferences: Open Keyboard Shortcuts File** from the command palette to ed
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
   {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
+  {"command": "explorer.rename", "keys": "i"},
+  {"command": "explorer.renameAtEnd", "keys": "a"},
   {"command": "file.save", "keys": "Ctrl+S"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},
