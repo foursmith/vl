@@ -12,6 +12,7 @@ import (
 	"github.com/foursmith/vl/internal/config"
 	"github.com/foursmith/vl/internal/imagepreview"
 	"github.com/foursmith/vl/internal/theme"
+	"github.com/foursmith/vl/internal/ui"
 )
 
 type markdownRemoteImage struct {
@@ -194,12 +195,12 @@ func (m *Model) markdownRemoteImageLabel(cache *markdownImageCache, address stri
 func (m *Model) markdownRemoteImageRow(cache *markdownImageCache, block *markdownImageBlock, offset int) string {
 	w, h := block.region.Columns, block.region.Rows
 	bg := m.colors.Background
-	border := theme.Style(m.colors.Border, bg)
+	frame := ui.Frame{Width: w, Border: theme.Style(m.colors.Border, bg)}
 	if offset == 1 {
-		return inputBorderRule(border, w, "╭", "╮")
+		return frame.Top()
 	}
 	if offset == h {
-		return inputBorderRule(border, w, "╰", "╯")
+		return frame.Bottom()
 	}
 	inner := max(0, w-2)
 	label := ""
@@ -207,8 +208,7 @@ func (m *Model) markdownRemoteImageRow(cache *markdownImageCache, block *markdow
 		label = ansi.Truncate(m.markdownRemoteImageLabel(cache, block.address), inner, "…")
 		label = strings.Repeat(" ", (inner-ansi.StringWidth(label))/2) + label
 	}
-	side := border.Render("│")
-	return side + row(label, inner, m.colors.Accent, bg) + side
+	return frame.Line(row(label, inner, m.colors.Accent, bg))
 }
 
 func (m *Model) clickMarkdownRemoteImage(x, y int) (tea.Cmd, bool) {

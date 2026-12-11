@@ -319,7 +319,7 @@ func TestPickerHoverUsesVisibleRowsWithoutChangingSelection(t *testing.T) {
 					}
 				}
 			}
-			for _, point := range [][2]int{{layout.x - 1, 4}, {layout.x, 3}, {layout.x, 9}} {
+			for _, point := range [][2]int{{layout.x - 1, layout.y + 3}, {layout.x, layout.y + 2}, {layout.x, layout.y + 3 + layout.count}} {
 				m.Update(tea.MouseMotionMsg{X: point[0], Y: point[1]})
 				assertFreshHoverFrame(t, m)
 				if m.hoveredPickerIndex() != -1 {

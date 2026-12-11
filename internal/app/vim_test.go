@@ -429,8 +429,9 @@ func TestVimChineseWordsThroughWorkbench(t *testing.T) {
 	if got := m.input.buffer.SelectedText(); got != "测试" {
 		t.Fatalf("Ctrl+Shift+Left in input selected %q, want 测试", got)
 	}
+	m.input.buffer.ClearSelection()
 	l := m.dialogLayout()
-	x, y = l.x+8, l.y+2
+	x, y = l.input.x+4, l.input.y
 	clickText(t, m, x, y)
 	clickText(t, m, x, y)
 	if start, end := m.input.buffer.Selection(); start != 2 || end != 4 {

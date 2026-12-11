@@ -16,6 +16,7 @@ import (
 	"github.com/foursmith/vl/internal/diff"
 	searchservice "github.com/foursmith/vl/internal/search"
 	"github.com/foursmith/vl/internal/theme"
+	"github.com/foursmith/vl/internal/ui"
 )
 
 func safe(text string) string {
@@ -40,40 +41,7 @@ func safe(text string) string {
 	return b.String()
 }
 func row(text string, width int, fg, bg string) string {
-	fg = theme.Composite(fg, bg)
-	width = max(0, width)
-	text = ansi.Truncate(text, width, "")
-	if !strings.ContainsRune(text, '\x1b') {
-		return theme.Style(fg, bg).Render(text + strings.Repeat(" ", max(0, width-ansi.StringWidth(text))))
-	}
-	base := uv.Style{Fg: lipgloss.Color(fg), Bg: lipgloss.Color(bg)}
-	var out strings.Builder
-	var pen uv.Style
-	write := func(content string, style uv.Style) {
-		// Nested SGR resets must return to this surface, not the terminal's palette.
-		if style.Fg == nil {
-			style.Fg = base.Fg
-		}
-		if style.Bg == nil {
-			style.Bg = base.Bg
-		}
-		out.WriteString(style.Diff(&pen))
-		out.WriteString(content)
-		pen = style
-	}
-	lines := uv.NewStyledString(text).Lines(ansi.GraphemeWidth)
-	if len(lines) > 0 {
-		for _, cell := range lines[0] {
-			write(cell.Content, cell.Style)
-		}
-	}
-	if padding := width - ansi.StringWidth(text); padding > 0 {
-		write(strings.Repeat(" ", padding), base)
-	}
-	if out.Len() > 0 {
-		out.WriteString("\x1b[0m")
-	}
-	return out.String()
+	return ui.Row(text, width, fg, bg)
 }
 
 func underlineRow(rendered, color string, startColumn int) string {
@@ -998,14 +966,8 @@ func (m *Model) overlay(base []string) []string {
 		return m.pickerOverlay(base)
 	}
 	l := m.dialogLayout()
-	w := l.width
-	border := theme.Style(m.colors.PopupBorder, m.colors.Panel)
-	box := []string{inputBorderRule(border, w, "╭", "╮")}
-	for _, s := range l.content {
-		box = append(box, border.Render("│")+s+border.Render("│"))
-	}
-	box = append(box, inputBorderRule(border, w, "╰", "╯"))
-	return m.composeOverlay(base, box, l.x, l.y)
+	frame := ui.Frame{Width: l.width, Border: theme.Style(m.colors.PopupBorder, m.colors.Panel), Title: l.title}
+	return m.composeOverlay(base, frame.Render(l.content), l.x, l.y)
 }
 
 func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {

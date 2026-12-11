@@ -100,7 +100,7 @@ func TestQuickPickerShortcutsAndFileSelection(t *testing.T) {
 	m := tabWorkspace(t, 2)
 	m.snapshot.Files = []string{"file0.go", "file1.go"}
 	press(m, "ctrl+g")
-	if m.modal != "quick" || m.input.Prompt != "" {
+	if m.modal != "quick" {
 		t.Fatal("Ctrl+G must open file search")
 	}
 	if !strings.Contains(plain(m.View().Content), m.tr("Go to File (name or path, add :line or :line:column)")) {
@@ -121,7 +121,7 @@ func TestQuickPickerShortcutsAndFileSelection(t *testing.T) {
 		t.Fatal("file result click did not open the filtered file")
 	}
 	press(m, "ctrl+p")
-	if m.modal != "quick" || m.input.Prompt != "" || m.input.Value() != ">" || len(m.palette) != len(m.actions()) {
+	if m.modal != "quick" || m.input.Value() != ">" || len(m.palette) != len(m.actions()) {
 		t.Fatal("Ctrl+P must open commands from editor focus")
 	}
 }
@@ -272,7 +272,7 @@ func TestQuickPickerSwitchesWithEditableCommandPrefix(t *testing.T) {
 	m.selectPickerIndex(5)
 	m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	rows := m.filteredActions()
-	if m.modal != "quick" || m.input.Value() != "" || m.input.Prompt != "" || m.pickerIndex != 0 || len(rows) != 1 || rows[0].id != "file0.go" {
+	if m.modal != "quick" || m.input.Value() != "" || m.pickerIndex != 0 || len(rows) != 1 || rows[0].id != "file0.go" {
 		t.Fatal("deleting > did not switch to file search and reset selection")
 	}
 	m.Update(tea.KeyPressMsg{Code: 'f', Text: "file0"})

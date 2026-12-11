@@ -107,10 +107,7 @@ func (m *Model) actions() []action {
 		{"git.pull", m.tr("Git: Pull (Fast Forward Only)"), pullKey, "", func() tea.Cmd { return m.pull(remoteTarget) }},
 		{"git.push", m.tr("Git: Push"), pushKey, "", func() tea.Cmd { return m.push(remoteTarget) }},
 		{"git.branch", m.tr("Git: Create Branch…"), "", "", func() tea.Cmd {
-			m.branchStart = ""
-			m.branchRepository = branchTarget
-			m.prompt("branch", m.tr("Create and switch to branch"), "")
-			return nil
+			return m.promptCreateBranch(branchTarget, gitservice.Ref{})
 		}},
 		{"git.checkout", m.tr("Git: Checkout to…"), "", "", func() tea.Cmd { return m.openBranchPicker(branchTarget, "") }},
 		{"git.sync", m.tr("Git: Sync"), "", "", sync},
@@ -292,8 +289,9 @@ func (m *Model) matchQuickFiles(query string) []action {
 func (m *Model) prompt(kind, title, value string) {
 	m.showDialog(kind, title)
 	m.input.SetValue(value)
-	m.input.Prompt = ""
 	switch {
+	case kind == "branch":
+		m.input.Placeholder = m.tr("New branch name")
 	case kind == "commit":
 		m.input.Placeholder = m.tr("Commit message")
 	case kind == "stash":
@@ -301,7 +299,6 @@ func (m *Model) prompt(kind, title, value string) {
 	case m.isPicker():
 		m.input.Placeholder = title
 	default:
-		m.input.Prompt = "> "
 		m.input.Placeholder = ""
 	}
 	m.pickerIndex = 0
@@ -347,7 +344,7 @@ func (m *Model) updateModal(msg tea.KeyPressMsg) tea.Cmd {
 	if matchesShortcut(k, pickerKeys.Accept) && !m.isPicker() {
 		kind, input := m.modal, m.input.Value()
 		value := strings.TrimSpace(input)
-		if kind == "commit" && value == "" {
+		if m.gitInputSubmitDisabled() {
 			return nil
 		}
 		m.rememberCommitDraft()
@@ -368,9 +365,7 @@ func (m *Model) updateModal(msg tea.KeyPressMsg) tea.Cmd {
 				return repo.Run(m.ctx, "commit", "-m", value)
 			})
 		case "branch":
-			if value != "" {
-				return m.createBranch(value)
-			}
+			return m.createBranch(value)
 		case "stash":
 			args := []string{"stash", "push"}
 			if m.stashOption != "" {

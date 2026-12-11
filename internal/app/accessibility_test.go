@@ -54,6 +54,9 @@ func TestConfirmationLongUnicodeTargetCanBeReadBeforeConfirming(t *testing.T) {
 		readLines := 0
 		for {
 			l := m.dialogLayout()
+			if l.y != min(3, max(0, m.bodyHeight()-8)) || l.y+len(l.content)+2 > m.bodyHeight() {
+				t.Fatalf("scrolling at %v moved the confirmation or hid the status row", size)
+			}
 			frame := strings.Split(m.View().Content, "\n")
 			if len(frame) != size[1] {
 				t.Fatal("dialog escaped terminal height")
@@ -107,7 +110,13 @@ func TestWrappedUnsavedDialogButtonsMatchTheirVisiblePosition(t *testing.T) {
 		t.Fatal("narrow dialog clipped an action")
 	}
 	button := l.buttons[2]
-	m.clickModal(tea.MouseClickMsg{X: l.x + button.x, Y: l.y + button.y, Button: tea.MouseLeft})
+	line := strings.Split(m.View().Content, "\n")[l.y+button.y]
+	buttonText := plain(ansi.Cut(line, l.x+button.x, l.x+button.x+button.width))
+	label := strings.Index(buttonText, "Cancel")
+	if label < 0 {
+		t.Fatal("narrow dialog Cancel button is outside its hit area")
+	}
+	m.clickModal(tea.MouseClickMsg{X: l.x + button.x + ansi.StringWidth(buttonText[:label]), Y: l.y + button.y, Button: tea.MouseLeft})
 	if m.modal != "" || m.document() == nil || !m.document().Dirty() {
 		t.Fatal("visible cancel button discarded or closed the document")
 	}
@@ -149,7 +158,26 @@ func TestConfirmationButtonsNavigateAndPreserveCloseChoices(t *testing.T) {
 	m.openFile("file0.go")
 	m.document().Insert("unsaved")
 	m.closeTab()
-	m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
+	l := m.dialogLayout()
+	cancel := l.buttons[2]
+	cancelX := l.x + cancel.x
+	line := strings.Split(m.View().Content, "\n")[l.y+cancel.y]
+	cancelText := plain(ansi.Cut(line, cancelX, cancelX+cancel.width))
+	m.Update(tea.ColorProfileMsg{Profile: colorprofile.ASCII})
+	for _, tc := range []struct {
+		key  rune
+		want int
+	}{{tea.KeyRight, 1}, {tea.KeyTab, 2}, {tea.KeyRight, 0}, {tea.KeyLeft, 2}} {
+		m.Update(tea.KeyPressMsg{Code: tc.key})
+		if m.confirmationButton != tc.want {
+			t.Fatalf("confirmation navigation with %v selected %d, want %d", tc.key, m.confirmationButton, tc.want)
+		}
+	}
+	line = strings.Split(m.View().Content, "\n")[l.y+cancel.y]
+	want := strings.TrimSpace(ansi.Truncate("> "+strings.TrimSpace(cancelText), cancel.width, ""))
+	if got := strings.TrimSpace(plain(ansi.Cut(line, cancelX, cancelX+cancel.width))); got != want {
+		t.Fatalf("monochrome Cancel slot shows %q, want %q", got, want)
+	}
 	press(m, "enter")
 	if m.modal != "" || m.document() == nil || !m.document().Dirty() {
 		t.Fatal("close cancel did not preserve document")

@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/foursmith/vl/internal/theme"
+	"github.com/foursmith/vl/internal/ui"
 )
 
 type contextMenu struct {
@@ -193,32 +193,11 @@ func (m *Model) runContextMenu() tea.Cmd {
 func (m *Model) contextMenuOverlay(base []string) []string {
 	l := m.contextMenuLayout()
 	menu := m.contextMenu
-	border := theme.Style(m.colors.MenuBorder, m.colors.Panel)
-	side := border.Render("│")
-	box := []string{inputBorderRule(border, l.width, "╭", "╮")}
-	for i := 0; i < l.count; i++ {
-		index := menu.top + i
-		a := menu.actions[index]
-		fg, bg := m.colors.MenuForeground, m.colors.Panel
-		prefix := " "
-		if index == menu.selected {
-			fg, bg = m.colors.MenuSelectionForeground, m.colors.MenuSelection
-			if m.monochrome {
-				prefix = ">"
-			}
-		}
-		if a.disabled != "" {
-			fg = m.colors.Brand
-		}
-		text := prefix + ansi.Truncate(a.label, max(0, l.width-6-ansi.StringWidth(a.key)), "…")
-		text += strings.Repeat(" ", max(1, l.width-3-ansi.StringWidth(text)-ansi.StringWidth(a.key))) + a.key + " "
-		fg = theme.Readable(fg, bg)
-		if a.disabled != "" {
-			text = theme.Style(fg, bg).Italic(true).Render(text)
-		}
-		box = append(box, side+row(text, l.width-2, fg, bg)+side)
+	items := make([]ui.MenuItem, l.count)
+	for i, a := range menu.actions[menu.top : menu.top+l.count] {
+		items[i] = ui.MenuItem{Label: a.label, Shortcut: a.key, Disabled: a.disabled != ""}
 	}
-	box = append(box, inputBorderRule(border, l.width, "╰", "╯"))
+	box := ui.Menu(m.colors, l.width, items, menu.selected-menu.top, m.monochrome)
 	return m.composeOverlay(base, box, l.x, l.y)
 }
 

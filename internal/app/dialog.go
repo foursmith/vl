@@ -9,10 +9,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/foursmith/vl/internal/editor"
 	"github.com/foursmith/vl/internal/theme"
+	"github.com/foursmith/vl/internal/ui"
 )
 
 type dialogLayout struct {
 	x, y, width, top, maxTop, page int
+	title                          string
 	content                        []string
 	buttons                        []dialogButton
 	input                          inputArea
@@ -118,9 +120,16 @@ func (m *Model) confirmLeavingWorkspace(title string, leave func() tea.Cmd) tea.
 	return nil
 }
 
-func (m *Model) gitMessageDialog() bool { return m.modal == "commit" || m.modal == "stash" }
+func (m *Model) gitInputDialog() bool {
+	return m.modal == "branch" || m.modal == "commit" || m.modal == "stash"
+}
 
-func (m *Model) gitMessageDialogWidth() int { return max(6, min(58, m.width-4)) }
+func (m *Model) gitInputSubmitDisabled() bool {
+	return (m.modal == "branch" || m.modal == "commit") && strings.TrimSpace(m.input.Value()) == ""
+}
+
+// Use a shared top edge and reserve room for taller dialogs on short terminals.
+func (m *Model) modalTop() int { return min(3, max(0, m.bodyHeight()-8)) }
 
 func (m *Model) activateConfirmation(index int) tea.Cmd {
 	m.confirmationButton = index
@@ -198,80 +207,90 @@ func (m *Model) dialogLayout() dialogLayout {
 	if m.confirmationDialog() {
 		return m.confirmationLayout()
 	}
-	if m.gitMessageDialog() {
-		return m.gitMessageLayout()
+	if m.gitInputDialog() {
+		return m.gitInputLayout()
 	}
-	w := max(6, min(76, m.width-4))
-	paint := func(text, fg string) string { return row(" "+text, w-2, fg, m.colors.Panel) }
-	x, y := (m.width-w)/2, min(3, max(0, m.height-5))
-	input := inputArea{x: x + 2, y: y + 2, width: max(10, min(66, m.width-14))}
-	content := []string{
-		paint(safe(m.modalTitle), m.colors.Foreground),
-		row(" "+m.inputView(m.input, input), w-2, m.colors.InputForeground, m.colors.Panel),
-	}
-	return dialogLayout{width: w, x: x, y: y, content: content, input: input}
+
+	label := safe(m.modalTitle)
+	w := max(8, min(m.width-4, 76, max(44, ansi.StringWidth(label)+6)))
+	x, y := (m.width-w)/2, m.modalTop()
+	input := inputArea{x: x + 3, y: y + 1, width: w - 7}
+	bg := m.colors.Panel
+	title := theme.TextStyle(m.colors.PopupForeground, bg).Render(label)
+	content := row("  "+m.inputView(m.input, input), w-2, m.colors.InputForeground, bg)
+	return dialogLayout{width: w, x: x, y: y, title: title, content: []string{content}, input: input}
 }
 
-func (m *Model) gitMessageLayout() dialogLayout {
-	w := m.gitMessageDialogWidth()
-	l := dialogLayout{width: w, x: (m.width - w) / 2, y: max(0, (m.height-8)/2)}
-	l.input = inputArea{x: l.x + 4, y: l.y + 4, width: max(1, w-9)}
-	popup, field := m.colors.Panel, m.colors.Input
-	inner := w - 2
-	paint := func(text, fg string) string { return row(text, inner, fg, popup) }
-
+func (m *Model) gitInputLayout() dialogLayout {
 	target, submit := m.stashRepository, m.tr("Stash")
-	disabled := false
-	if m.modal == "commit" {
+	switch m.modal {
+	case "branch":
+		target, submit = m.branchRepository, m.tr("Create")
+	case "commit":
 		target, submit = m.commitRepository, m.tr("Commit")
-		disabled = strings.TrimSpace(m.input.Value()) == ""
 	}
-	destination := m.repositoryName(target)
+	popup := m.colors.Panel
+	secondary := m.colors.Muted
+	if m.colorTheme.Type == "vs" || m.colorTheme.Type == "vs-dark" {
+		secondary = theme.WithOpacity(m.colors.PopupForeground, .67)
+	}
+	muted := theme.TextStyle(secondary, popup)
+	destination := theme.TextStyle(m.colors.PopupForeground, popup).Render(safe(m.repositoryName(target)))
 	if branch := m.repositoryBranch(target); branch != "" {
-		destination += " [" + branch + "]"
+		destination += muted.Render(" · " + safe(branch))
 	}
-	title := theme.TextStyle(m.colors.PopupForeground, popup).Bold(true).Render(safe(m.modalTitle))
-	subtitle := ansi.Truncate(safe(destination), max(0, inner-4), "…")
+	label := safe(m.modalTitle)
+	w := max(8, min(m.width-4, 76, max(50, ansi.StringWidth(label)+6, ansi.StringWidth(destination)+6)))
+	l := dialogLayout{
+		width: w,
+		x:     (m.width - w) / 2,
+		y:     m.modalTop(),
+		title: theme.TextStyle(m.colors.PopupForeground, popup).Bold(true).Render(label),
+	}
+	inner := w - 2
+	const textInset = 2 // From the inside of the frame to the title's text column.
+	const buttonInset = textInset - 1
+	paint := func(text, fg string) string { return row(text, inner, fg, popup) }
+	subtitle := ansi.Truncate(destination, max(0, inner-2*textInset), "…")
+	inset := strings.Repeat(" ", textInset)
 	blank := paint("", m.colors.PopupForeground)
+	l.content = []string{paint(inset+subtitle, m.colors.PopupForeground), blank}
+	inputRow := len(l.content) + 1
 	input := m.input
-	if input.Focused() {
-		input.styles.text = theme.TextStyle(m.colors.InputForeground, field)
-		input.styles.placeholder = theme.TextStyle(m.colors.InputPlaceholder, field)
-	}
-	message := row(" "+m.inputView(input, l.input), inner-4, m.colors.InputForeground, field)
-	l.content = []string{
-		paint("  "+title, m.colors.PopupForeground),
-		paint("  "+subtitle, theme.Readable(m.colors.Muted, popup)),
-		blank,
-		paint("  "+message, m.colors.PopupForeground),
-		blank,
-	}
-	cancelLabel, submitLabel := " "+m.tr("Cancel")+" Esc ", " "+submit+" ↵ "
+	inputWidth := max(1, inner-2*textInset-1)
+	l.input = inputArea{x: l.x + 1 + textInset, y: l.y + inputRow, width: inputWidth}
+	input.styles.text = theme.TextStyle(m.colors.InputForeground, popup)
+	l.content = append(l.content, paint(inset+m.inputView(input, l.input), m.colors.InputForeground), blank)
+	cancel := m.tr("Cancel")
+	cancelLabel, submitLabel := cancel+muted.Render(" Esc"), " "+submit+" ↵ "
 	cancelWidth, submitWidth := ansi.StringWidth(cancelLabel), ansi.StringWidth(submitLabel)
-	start := max(0, inner-cancelWidth-submitWidth-3)
+	gap := max(1, inner-buttonInset-textInset-cancelWidth-submitWidth)
 	fg, bg := m.colors.PopupSelectionForeground, m.colors.PopupSelection
+	disabled := m.gitInputSubmitDisabled()
 	if disabled {
-		fg, bg = theme.Readable(m.colors.Muted, popup), popup
+		fg, bg = secondary, popup
 	}
 	button := theme.TextStyle(fg, bg).Bold(!disabled).Underline(m.monochrome && !disabled).Render(submitLabel)
-	l.content = append(l.content, paint(strings.Repeat(" ", start)+cancelLabel+" "+button, m.colors.PopupForeground))
+	buttonRow := len(l.content) + 1
+	l.content = append(l.content, paint(inset+cancelLabel+strings.Repeat(" ", gap)+button, m.colors.PopupForeground))
 	l.buttons = []dialogButton{
-		{x: 1 + start, y: 6, width: cancelWidth},
-		{x: 2 + start + cancelWidth, y: 6, width: submitWidth},
+		{x: 1 + textInset, y: buttonRow, width: cancelWidth},
+		{x: 1 + textInset + cancelWidth + gap, y: buttonRow, width: submitWidth},
 	}
 	return l
 }
 
 func (m *Model) confirmationLayout() dialogLayout {
+	title, detail := safe(m.modalTitle), safe(m.confirmationDetail)
 	w := max(6, min(76, m.width-4))
-	l := dialogLayout{width: w, x: (m.width - w) / 2}
+	l := dialogLayout{width: w, x: (m.width - w) / 2, y: m.modalTop()}
 	center := func(text, fg string) string {
 		text = ansi.Truncate(text, w-4, "…")
 		padding := max(0, (w-2-ansi.StringWidth(text))/2)
 		return row(strings.Repeat(" ", padding)+text, w-2, theme.Readable(fg, m.colors.Panel), m.colors.Panel)
 	}
 	var message []string
-	for i, text := range []string{m.modalTitle, m.confirmationDetail} {
+	for i, text := range []string{title, detail} {
 		if text == "" {
 			continue
 		}
@@ -279,7 +298,7 @@ func (m *Model) confirmationLayout() dialogLayout {
 		if i == 1 {
 			fg = m.colors.Muted
 		}
-		for _, line := range strings.Split(ansi.Hardwrap(safe(text), max(1, w-6), true), "\n") {
+		for _, line := range strings.Split(ansi.Hardwrap(text, max(1, w-6), true), "\n") {
 			message = append(message, center(line, fg))
 		}
 	}
@@ -288,7 +307,7 @@ func (m *Model) confirmationLayout() dialogLayout {
 	if m.height < 10 {
 		padding = 0
 	}
-	l.page = max(1, m.height-4-2*padding)
+	l.page = max(1, m.bodyHeight()-l.y-4-2*padding)
 	if len(message) > l.page {
 		l.page = max(1, l.page-1)
 	}
@@ -303,35 +322,18 @@ func (m *Model) confirmationLayout() dialogLayout {
 		l.content = append(l.content, center(m.tr("↑/↓ Scroll"), m.colors.Muted))
 	}
 	l.content = append(l.content, blank)
-	actions := m.confirmationActions
-	gap := 3
-	buttonWidth := max(1, min(12, (w-2-gap*(len(actions)-1))/len(actions)))
-	start := max(0, (w-2-len(actions)*buttonWidth-gap*(len(actions)-1))/2)
-	text := strings.Repeat(" ", start)
-	for i, action := range actions {
-		label := action.label
-		fg, bg := m.colors.InputForeground, m.colors.Panel
-		selected := i == m.confirmationButton
-		if selected {
-			fg, bg = m.colors.PopupSelectionForeground, m.colors.PopupSelection
-		}
-		if selected && m.monochrome {
-			label = "> " + label
-		}
-		label = ansi.Truncate(label, buttonWidth, "")
-		left := max(0, (buttonWidth-ansi.StringWidth(label))/2)
-		label = strings.Repeat(" ", left) + label
-		label += strings.Repeat(" ", max(0, buttonWidth-ansi.StringWidth(label)))
-		text += theme.TextStyle(fg, bg).Bold(selected).Underline(selected).Render(label)
-		l.buttons = append(l.buttons, dialogButton{x: 1 + start + i*(buttonWidth+gap), y: 1 + len(l.content), width: buttonWidth})
-		if i < len(actions)-1 {
-			text += strings.Repeat(" ", gap)
-		}
+	labels := make([]string, len(m.confirmationActions))
+	for i, action := range m.confirmationActions {
+		labels[i] = action.label
 	}
-	l.content = append(l.content, row(text, w-2, m.colors.Foreground, m.colors.Panel))
+	buttons := ui.ButtonGroup{Width: w - 2, Selected: m.confirmationButton, Palette: m.colors, Monochrome: m.monochrome}
+	buttonRow, slots := buttons.Render(labels)
+	for _, slot := range slots {
+		l.buttons = append(l.buttons, dialogButton{x: 1 + slot.X, y: 1 + len(l.content), width: slot.Width})
+	}
+	l.content = append(l.content, buttonRow)
 	for range padding {
 		l.content = append(l.content, blank)
 	}
-	l.y = max(0, (m.height-len(l.content)-2)/2)
 	return l
 }

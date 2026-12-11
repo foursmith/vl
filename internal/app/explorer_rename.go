@@ -27,12 +27,16 @@ func (m *Model) openRenameEntry(atEnd bool) tea.Cmd {
 	if source == "" {
 		return nil
 	}
+	m.promptRename(source, atEnd)
+	return nil
+}
+
+func (m *Model) promptRename(source string, atEnd bool) {
 	m.prompt("renameEntry", m.tr("Rename"), filepath.Base(source))
 	m.renamePath = source
 	if !atEnd {
 		m.input.buffer.Move("home", false)
 	}
-	return nil
 }
 
 func (m *Model) renameEntry(source, name string) tea.Cmd {

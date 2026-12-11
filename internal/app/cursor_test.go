@@ -91,11 +91,10 @@ func TestSearchInputsUseNativeBarCursor(t *testing.T) {
 func TestInputCursorTracksScrolledUnicode(t *testing.T) {
 	m := newHoverRenderModel(t)
 	m.input.Focus()
-	m.input.Prompt = " "
 	for _, tt := range []struct {
 		text string
 		x    int
-	}{{"", 11}, {"中a", 14}, {"abcdef", 15}, {"中中中", 15}, {"e\u0301abc", 15}} {
+	}{{"", 10}, {"中a", 13}, {"abcdef", 14}, {"中中中", 14}, {"e\u0301abc", 14}} {
 		m.input.SetValue(tt.text)
 		view := m.inputView(m.input, inputArea{x: 10, y: 2, width: 4})
 		if c := m.inputCaret; c == nil || c.Shape != tea.CursorBar || c.X != tt.x || c.Y != 2 {

@@ -12,6 +12,7 @@ import (
 	"github.com/foursmith/vl/internal/editor"
 	searchservice "github.com/foursmith/vl/internal/search"
 	"github.com/foursmith/vl/internal/theme"
+	"github.com/foursmith/vl/internal/ui"
 )
 
 type findWidgetState struct {
@@ -310,24 +311,24 @@ const searchFieldInset = 3
 func (m *Model) frameSearchBox(lines []string, width, height int, title string) {
 	bg := m.colors.Panel
 	border := theme.Style(m.colors.PopupBorder, bg)
+	frame := ui.Frame{Width: width, Border: border}
 	if title = ansi.Truncate(title, max(0, width-6), "…"); title == "" {
-		lines[0] = inputBorderRule(border, width, "╭", "╮")
+		lines[0] = frame.Top()
 	} else {
 		gap := width - 5 - ansi.StringWidth(title)
 		lines[0] = border.Render("╭"+strings.Repeat("─", gap)+" ") +
 			theme.TextStyle(m.colors.Muted, bg).Render(title) + border.Render(" ─╮")
 	}
-	side := border.Render("│")
 	for y := 1; y < len(lines); y++ {
 		switch {
 		case y == height-1:
-			lines[y] = inputBorderRule(border, width, "╰", "╯")
+			lines[y] = frame.Bottom()
 		case height == 5 && y == 2:
 			gutter := row(ansi.Cut(lines[y], 1, searchFieldInset), searchFieldInset-1, m.colors.InputForeground, bg)
 			rule := strings.Repeat("─", max(0, width-searchFieldInset-1))
-			lines[y] = side + gutter + border.Render(rule+"┤")
+			lines[y] = border.Render("│") + gutter + border.Render(rule+"┤")
 		default:
-			lines[y] = side + ansi.Cut(lines[y], 1, width-1) + side
+			lines[y] = frame.Line(ansi.Cut(lines[y], 1, width-1))
 		}
 	}
 }

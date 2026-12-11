@@ -170,12 +170,24 @@ func TestWorkspaceFilesAreUsableDuringGitDiscovery(t *testing.T) {
 
 func TestExplorerCreatesFilesAndFolders(t *testing.T) {
 	m := explorerWorkspace(t)
+	t.Cleanup(m.Close)
+	m.selected = m.sidebarRowWithKey("cmd")
 	m.newEntry(false)
-	m.input.SetValue("created.go")
+	l := m.dialogLayout()
+	top := strings.Split(plain(m.View().Content), "\n")[l.y]
+	if len(l.content) != 1 || !strings.Contains(top, "╭─ New File ─") || strings.TrimSpace(plain(l.content[0])) != "cmd/" {
+		t.Fatalf("new file dialog must show a border title and a single path input: %q", top)
+	}
+	m.Update(tea.PasteMsg{Content: "created.go"})
 	drain(t, m, press(m, "enter"))
-	if m.document() == nil || filepath.Base(m.document().Path) != "created.go" {
+	created := filepath.Join(m.repo.Root, "cmd", "created.go")
+	if _, err := os.Stat(created); err != nil {
+		t.Fatalf("new file was not created: %v", err)
+	}
+	if m.document() == nil || m.document().Path != created {
 		t.Fatal("new file was not opened")
 	}
+	m.selected = 0
 	m.newEntry(true)
 	m.input.SetValue("new-folder")
 	drain(t, m, press(m, "enter"))

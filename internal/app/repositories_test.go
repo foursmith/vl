@@ -179,7 +179,7 @@ func TestRepositoryStageAndCommitDoNotCrossIndexes(t *testing.T) {
 	}
 	selectRepository(t, m, "child space")
 	drain(t, m, m.commit())
-	if m.modal != "commit" || !strings.Contains(plain(m.View().Content), "child space [main]") {
+	if m.modal != "commit" || !strings.Contains(plain(m.View().Content), "child space · main") {
 		t.Fatal("child commit target not visible")
 	}
 	m.input.SetValue("child commit")

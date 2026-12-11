@@ -96,10 +96,7 @@ func TestInputMouseSelection(t *testing.T) {
 				}
 				m.prompt(kind, "Prompt", "")
 				l := m.dialogLayout()
-				x, y = l.x+2, l.y+2
-				if name == "commit" {
-					x, y = l.x+4, l.y+4
-				}
+				x, y = l.input.x, l.input.y
 			case "find", "file replacement":
 				m.openFileReplace()
 				focus, row := 0, fileFindQueryRow
@@ -128,7 +125,7 @@ func TestInputMouseSelection(t *testing.T) {
 				x, y = m.sideX()+searchFieldInset, row
 			}
 			input.SetValue(value)
-			x += ansi.StringWidth(input.Prompt + "猫 ")
+			x += ansi.StringWidth("猫 ")
 			clickText(t, m, x, y)
 			if input.Position() != 2 {
 				t.Fatalf("single click positioned caret at %d", input.Position())
@@ -164,14 +161,14 @@ func TestMouseSelectionUsesHorizontallyScrolledInput(t *testing.T) {
 	area := m.dialogLayout().input
 	prefix := strings.Repeat("x", area.width) + " "
 	m.input.SetValue(prefix + "second")
-	x := area.x + ansi.StringWidth(m.input.Prompt) + area.width - 3
+	x := area.x + area.width - 3
 	clickText(t, m, x, area.y)
 	clickText(t, m, x, area.y)
 	if start, end := m.input.buffer.Selection(); start != len(prefix) || end != len(prefix)+len("second") {
 		t.Fatalf("double-click in scrolled input selected [%d, %d)", start, end)
 	}
 	left, _ := m.input.viewport(area.width)
-	x = area.x + ansi.StringWidth(m.input.Prompt)
+	x = area.x
 	m.Update(tea.MouseClickMsg{X: x, Y: area.y, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: x - 2, Y: area.y, Button: tea.MouseLeft})
 	if start, end := m.input.buffer.Selection(); start != left-2 || end != left {

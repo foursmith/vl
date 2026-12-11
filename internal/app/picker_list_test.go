@@ -11,7 +11,7 @@ import (
 
 func TestPickerListPagingResizeAndMouseTarget(t *testing.T) {
 	m := tabWorkspace(t, 0)
-	m.Update(tea.WindowSizeMsg{Width: 48, Height: 12})
+	m.Update(tea.WindowSizeMsg{Width: 48, Height: 13})
 	m.workspaces = nil
 	for i := 0; i < 20; i++ {
 		m.workspaces = append(m.workspaces, fmt.Sprintf("/workspace/目录%d", i))
@@ -79,7 +79,7 @@ func TestPickerListSearchTypingAndPaste(t *testing.T) {
 func TestQuickOpenControlNavigationKeepsFilterFocused(t *testing.T) {
 	m := tabWorkspace(t, 0)
 	defer m.Close()
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 12})
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 13})
 	for i := range 20 {
 		m.snapshot.Files = append(m.snapshot.Files, fmt.Sprintf("jkggG%d.go", i))
 	}
@@ -102,7 +102,7 @@ func TestPickerListModesFilterAndExecuteVisibleAction(t *testing.T) {
 	for _, mode := range []string{"quick", "refs", "remotes", "recent"} {
 		t.Run(mode, func(t *testing.T) {
 			m := tabWorkspace(t, 0)
-			m.Update(tea.WindowSizeMsg{Width: 48, Height: 12})
+			m.Update(tea.WindowSizeMsg{Width: 48, Height: 13})
 			picked := -1
 			for i := range 30 {
 				m.palette = append(m.palette, action{id: fmt.Sprintf("item%d", i), label: fmt.Sprintf("item%d", i), run: func() tea.Cmd { picked = i; return nil }})
@@ -143,7 +143,7 @@ func TestPickerListModesFilterAndExecuteVisibleAction(t *testing.T) {
 
 func TestPickerContinuousScrolling(t *testing.T) {
 	m := tabWorkspace(t, 0)
-	m.Update(tea.WindowSizeMsg{Width: 48, Height: 12})
+	m.Update(tea.WindowSizeMsg{Width: 48, Height: 13})
 	for i := range 23 {
 		m.workspaces = append(m.workspaces, fmt.Sprintf("/workspace/folder%02d", i))
 	}
@@ -201,7 +201,7 @@ func TestPickerWheelScrollsOnlyList(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			m := tabWorkspace(t, 0)
 			defer m.Close()
-			m.Update(tea.WindowSizeMsg{Width: 48, Height: 12})
+			m.Update(tea.WindowSizeMsg{Width: 48, Height: 13})
 			picked := -1
 			for i := range 23 {
 				m.palette = append(m.palette, action{id: fmt.Sprint(i), label: fmt.Sprintf("item%02d", i), run: func() tea.Cmd { picked = i; return nil }})

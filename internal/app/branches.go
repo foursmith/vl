@@ -22,10 +22,7 @@ func (m *Model) openBranchPicker(repoPath, mode string) tea.Cmd {
 	if mode == "" {
 		m.palette = append(m.palette,
 			action{id: "branch.create", label: m.symbol(symbolAdd) + m.tr(" Create Branch…"), run: func() tea.Cmd {
-				m.branchStart = ""
-				m.branchRepository = repoPath
-				m.prompt("branch", m.tr("New branch name")+suffix, "")
-				return nil
+				return m.promptCreateBranch(repoPath, gitservice.Ref{})
 			}},
 			action{id: "branch.createFrom", label: m.symbol(symbolAdd) + m.tr(" Create Branch From…"), run: func() tea.Cmd { return m.openBranchPicker(repoPath, "base") }},
 			action{id: "branch.detach", label: m.tr("Checkout to (Detached)…"), run: func() tea.Cmd { return m.openBranchPicker(repoPath, "detach") }})
@@ -49,10 +46,7 @@ func (m *Model) openBranchPicker(repoPath, mode string) tea.Cmd {
 		}
 		m.palette = append(m.palette, action{id: ref.FullName, label: label, key: kind, disabled: disabled, run: func() tea.Cmd {
 			if mode == "base" {
-				m.branchStart = ref.OID
-				m.branchRepository = repoPath
-				m.prompt("branch", m.tr("New branch name · Based on %s", ref.Name)+suffix, "")
-				return nil
+				return m.promptCreateBranch(repoPath, ref)
 			}
 			return m.checkout(repoPath, ref, mode == "detach")
 		}})
@@ -67,6 +61,16 @@ func (m *Model) openBranchPicker(repoPath, mode string) tea.Cmd {
 	title += suffix
 	m.prompt("refs", title, "")
 	m.input.Placeholder = title + m.tr(" · Enter a name or commit ID")
+	return nil
+}
+
+func (m *Model) promptCreateBranch(target string, start gitservice.Ref) tea.Cmd {
+	m.branchRepository, m.branchStart = target, start.OID
+	title := m.tr("Create branch")
+	if start.Name != "" {
+		title = m.tr("New branch name · Based on %s", start.Name)
+	}
+	m.prompt("branch", title, "")
 	return nil
 }
 

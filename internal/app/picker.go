@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	searchservice "github.com/foursmith/vl/internal/search"
 	"github.com/foursmith/vl/internal/theme"
+	"github.com/foursmith/vl/internal/ui"
 )
 
 type pickerLayout struct {
@@ -18,7 +19,7 @@ type pickerLayout struct {
 
 const recentRemoveWidth = 3 // " × "
 
-func (m *Model) pickerHeight() int { return min(16, max(1, m.height-7)) }
+func (m *Model) pickerHeight() int { return min(16, max(1, m.bodyHeight()-m.modalTop()-4)) }
 
 func (m *Model) hasPickerIgnoreToggle() bool {
 	return !m.editorOnly && m.modal == "quick" && !m.commandPicker()
@@ -41,7 +42,7 @@ func (m *Model) hoveredPickerIndex() int {
 
 func (m *Model) pickerLayout(rows []action) pickerLayout {
 	w := min(96, m.width-4)
-	return pickerLayout{(m.width - w) / 2, 1, w, m.pickerTop, min(m.pickerHeight(), max(0, len(rows)-m.pickerTop))}
+	return pickerLayout{(m.width - w) / 2, m.modalTop(), w, m.pickerTop, min(m.pickerHeight(), max(0, len(rows)-m.pickerTop))}
 }
 
 func (m *Model) pickerIgnoreControl(l pickerLayout) searchPanelControl {
@@ -73,7 +74,7 @@ func (m *Model) pickerOverlay(base []string) []string {
 	l := m.pickerLayout(rows)
 	bg := m.colors.Panel
 	w := l.width - 2
-	border := theme.Style(m.colors.PopupBorder, bg)
+	frame := ui.Frame{Width: l.width, Border: theme.Style(m.colors.PopupBorder, bg)}
 	input, inputWidth := m.pickerInput(l)
 	controls := ""
 	if m.hasPickerIgnoreToggle() {
@@ -82,13 +83,13 @@ func (m *Model) pickerOverlay(base []string) []string {
 			row("", w-inputWidth-c.width, m.colors.InputForeground, bg)
 	}
 	box := []string{
-		inputBorderRule(border, l.width, "╭", "╮"),
-		border.Render("│") + row(" "+m.inputView(m.input, input), inputWidth, m.colors.InputForeground, bg) + controls + border.Render("│"),
-		inputBorderRule(border, l.width, "├", "┤"),
+		frame.Top(),
+		frame.Line(row(" "+m.inputView(m.input, input), inputWidth, m.colors.InputForeground, bg) + controls),
+		frame.Divider(),
 	}
 	hovered := l.indexAt(m.hoverX, m.hoverY)
 	for index := l.start; index < l.start+l.count; index++ {
-		box = append(box, border.Render("│")+m.pickerRow(rows[index], index, l.width-2, hovered)+border.Render("│"))
+		box = append(box, frame.Line(m.pickerRow(rows[index], index, w, hovered)))
 	}
 
 	if len(rows) == 0 {
@@ -98,9 +99,9 @@ func (m *Model) pickerOverlay(base []string) []string {
 		} else if m.modal == "recent" && m.input.Value() == "" {
 			message = m.tr("No recent workspaces")
 		}
-		box = append(box, border.Render("│")+row("  "+message, w, theme.Readable(m.colors.Muted, bg), bg)+border.Render("│"))
+		box = append(box, frame.Line(row("  "+message, w, theme.Readable(m.colors.Muted, bg), bg)))
 	}
-	box = append(box, inputBorderRule(border, l.width, "╰", "╯"))
+	box = append(box, frame.Bottom())
 	return m.composeOverlay(base, box, l.x, l.y)
 }
 

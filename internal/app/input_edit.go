@@ -13,12 +13,12 @@ import (
 const inputRuneLimit = 2000
 
 type textInput struct {
-	Prompt, Placeholder string
-	buffer              editor.Buffer
-	focused             bool
-	styles              inputStyles
-	viewportLeft        int // Byte offset kept stable when the mouse moves the caret.
-	revision            uint64
+	Placeholder  string
+	buffer       editor.Buffer
+	focused      bool
+	styles       inputStyles
+	viewportLeft int // Byte offset kept stable when the mouse moves the caret.
+	revision     uint64
 }
 
 func (i *textInput) Value() string { return i.buffer.Text }

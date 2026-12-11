@@ -1,4 +1,4 @@
-.PHONY: build run test check package
+.PHONY: build run components test check package
 
 VERSION ?= $(patsubst v%,%,$(shell git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || printf '%s' dev))
 OUTPUT ?= bin/vl$(shell go env GOEXE)
@@ -13,9 +13,12 @@ package:
 run:
 	go run ./cmd/vl
 
+components:
+	go run -tags vl_dev ./internal/dev/components $(ARGS)
+
 test:
-	go test $(GO_PACKAGES)
+	go test -tags vl_dev $(GO_PACKAGES)
 
 check:
-	go vet $(GO_PACKAGES)
-	go test -race $(GO_PACKAGES)
+	go vet -tags vl_dev $(GO_PACKAGES)
+	go test -race -tags vl_dev $(GO_PACKAGES)

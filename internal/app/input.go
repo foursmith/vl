@@ -25,10 +25,6 @@ type inputStyles struct {
 	cursor            tea.Cursor
 }
 
-func inputBorderRule(style lipgloss.Style, width int, left, right string) string {
-	return style.Render(left + strings.Repeat("─", max(0, width-2)) + right)
-}
-
 func newInput() textInput {
 	var input textInput
 	input.buffer.ClearSelection()
@@ -53,12 +49,11 @@ func (input *textInput) viewport(width int) (left, cells int) {
 }
 
 func (m *Model) clickInput(input *textInput, area inputArea, x, y int) {
-	prompt := ansi.StringWidth(input.Prompt)
-	if !input.Focused() || y != area.y || x < area.x || x >= area.x+prompt+area.width+1 {
+	if !input.Focused() || y != area.y || x < area.x || x >= area.x+area.width+1 {
 		return
 	}
 	left, _ := input.viewport(area.width)
-	position := input.positionAt(left, x-area.x-prompt)
+	position := input.positionAt(left, x-area.x)
 	input.viewportLeft = left
 	input.revision++
 	switch m.countTextClick(input, x, y) {
@@ -93,7 +88,7 @@ func (m *Model) dragInput(x int) {
 		return
 	}
 	left, _ := input.viewport(drag.area.width)
-	position := input.positionAt(left, x-drag.area.x-ansi.StringWidth(input.Prompt))
+	position := input.positionAt(left, x-drag.area.x)
 	input.buffer.SelectRange(drag.anchor, position)
 	input.viewportLeft = min(left, input.buffer.ByteOffset(input.Position()))
 	input.revision++
@@ -109,7 +104,7 @@ func (m *Model) inputView(input textInput, area inputArea) string {
 	startByte, endByte := left, left
 	if input.Focused() {
 		cursor := styles.cursor
-		cursor.Position = tea.Position{X: area.x + ansi.StringWidth(input.Prompt) + cells, Y: area.y}
+		cursor.Position = tea.Position{X: area.x + cells, Y: area.y}
 		m.inputCaret = &cursor
 		start, end := input.buffer.Selection()
 		if start < end {
@@ -123,10 +118,6 @@ func (m *Model) inputView(input textInput, area inputArea) string {
 	case value == "":
 		text = styles.placeholder.Inline(true).Render(input.Placeholder)
 	case startByte < endByte:
-		background := m.colors.Panel
-		if m.gitMessageDialog() {
-			background = m.colors.Input
-		}
 		fill := m.colors.EditorSelection
 		if fill == "" {
 			fill = m.colors.PopupSelection
@@ -135,7 +126,7 @@ func (m *Model) inputView(input textInput, area inputArea) string {
 		if fg == "" {
 			fg = m.colors.InputForeground
 		}
-		selected := theme.TextStyle(fg, theme.Composite(fill, background)).Inline(true)
+		selected := theme.TextStyle(fg, theme.Composite(fill, m.colors.Panel)).Inline(true)
 		if m.monochrome {
 			selected = lipgloss.NewStyle().Reverse(true).Inline(true)
 		}
@@ -145,5 +136,5 @@ func (m *Model) inputView(input textInput, area inputArea) string {
 	}
 	text = ansi.Truncate(text, width+1, "")
 	padding := max(0, width+1-ansi.StringWidth(text))
-	return paint.Render(input.Prompt) + text + paint.Render(strings.Repeat(" ", padding))
+	return text + paint.Render(strings.Repeat(" ", padding))
 }

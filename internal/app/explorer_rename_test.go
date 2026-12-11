@@ -46,6 +46,42 @@ func renameFromExplorer(t *testing.T, m *Model, from, to string) {
 	confirmExplorerRename(t, m, filepath.Base(from), to)
 }
 
+func TestExplorerRenameDialogTitleAndCaret(t *testing.T) {
+	m := renameWorkspace(t)
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 8})
+	selectRenameEntry(t, m, "README.md")
+	drain(t, m, m.openRenameEntry(true))
+	l := m.dialogLayout()
+	if len(l.content) != 1 || l.y+3 > m.bodyHeight() {
+		t.Fatalf("rename dialog does not fit the compact viewport: %+v", l)
+	}
+	top := strings.Split(plain(m.View().Content), "\n")[l.y]
+	if !strings.Contains(top, "╭─ Rename ─") || strings.TrimSpace(plain(l.content[0])) != "README.md" {
+		t.Fatalf("rename dialog must put the title in the border and the name on its own line: %q", top)
+	}
+	drain(t, m, press(m, "esc"))
+	if m.modal != "" {
+		t.Fatal("Esc did not dismiss the rename dialog")
+	}
+	drain(t, m, m.openRenameEntry(true))
+	name := "说明" + strings.Repeat("文", 20) + ".md"
+	m.input.SetValue(name)
+	l = m.dialogLayout()
+	view := m.View()
+	if c := view.Cursor; c == nil || c.Y != l.input.y || c.X < l.input.x || c.X > l.input.x+l.input.width {
+		t.Fatalf("caret escaped the scrolled filename field: %+v", c)
+	}
+	m.input.buffer.Move("home", false)
+	m.Update(tea.MouseClickMsg{X: l.input.x + 2, Y: l.input.y, Button: tea.MouseLeft})
+	if position := m.input.Position(); position != 1 {
+		t.Fatalf("click after a wide filename character placed the caret at %d", position)
+	}
+	drain(t, m, press(m, "enter"))
+	if _, err := os.Stat(filepath.Join(m.repo.WorkspaceRoot(), name)); err != nil {
+		t.Fatalf("Enter did not submit the filename: %v", err)
+	}
+}
+
 func TestExplorerRenameFolderKeepsUnsavedDocument(t *testing.T) {
 	m := renameWorkspace(t)
 	drain(t, m, m.openFileInExplorer("cmd/main.go"))
