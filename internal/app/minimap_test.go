@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/foursmith/vl/internal/config"
+	"github.com/foursmith/vl/internal/highlight"
 )
 
 func TestMinimapPickerSavesAndAppliesSelection(t *testing.T) {
@@ -179,7 +180,8 @@ func TestMinimapColorsCodeOutsideViewport(t *testing.T) {
 	samples := minimapSources(d.Lines(), minimapSamples(tab, projection), key)
 	pixels, _ := rasterMinimap(samples, m.minimapStyle(), projection.layout.height)
 	colors := make(map[color.NRGBA]bool)
-	for sample, line := range projection.sampleRows(tab) {
+	for sample := range projection.sampleRows(tab) {
+		line := sample.line
 		if _, visible := tab.spans[line]; visible || d.Lines()[line] == "" {
 			continue
 		}
@@ -187,7 +189,7 @@ func TestMinimapColorsCodeOutsideViewport(t *testing.T) {
 			t.Fatal("minimap syntax omitted an offscreen sampled row")
 		}
 		height := pixels.Bounds().Dy()
-		for y := sample * height / len(samples); y < (sample+1)*height/len(samples); y++ {
+		for y := sample.index * height / len(samples); y < (sample.index+1)*height/len(samples); y++ {
 			for x := range pixels.Bounds().Dx() {
 				if c := pixels.NRGBAAt(x, y); c.A != 0 {
 					colors[c] = true
@@ -197,6 +199,43 @@ func TestMinimapColorsCodeOutsideViewport(t *testing.T) {
 	}
 	if len(colors) < 3 {
 		t.Fatalf("minimap should distinguish token colors, got %v", colors)
+	}
+}
+
+func TestMinimapSamplesWrappedSourceRanges(t *testing.T) {
+	m := flashModel(t, "")
+	width := m.editorWidth() - editorGutterWidth
+	d := m.document()
+	d.Edit(strings.Repeat("x", width) + strings.Repeat("y", width))
+	d.SetPosition(0, 0)
+	m.setEditorWordWrap(true)
+	current := &m.tabs[m.activeTab]
+	projection := m.minimapKey(current).projection
+	if projection.layout.rows != 2 {
+		t.Fatalf("minimap projected %d rows for one source line wrapped twice", projection.layout.rows)
+	}
+	var continuation bool
+	for sample := range projection.sampleRows(current) {
+		if sample.segment == nil || sample.segment.columnStart != width {
+			continue
+		}
+		continuation = true
+		source := sample.source(d.Text, []highlight.Span{{Start: width, End: 2 * width, Color: "#123456"}})
+		if source.text != strings.Repeat("y", width) {
+			t.Fatalf("minimap sampled wrong wrapped text: %q", source.text)
+		}
+		for ink := range source.inkRanges(1) {
+			if ink.color != "#123456" {
+				t.Fatal("minimap syntax spans lost their source column")
+			}
+		}
+	}
+	if !continuation {
+		t.Fatal("minimap dropped the continuation")
+	}
+	m.SetTerminalSize(m.width+2, m.height)
+	if next := m.minimapKey(current).projection; next.layout != projection.layout || next.wrapWidth == projection.wrapWidth {
+		t.Fatal("resizing should invalidate the minimap even when the row count stays the same")
 	}
 }
 

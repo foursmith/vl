@@ -394,7 +394,7 @@ func TestDiffContextMenuStagesAndUnstagesMouseSelection(t *testing.T) {
 			}
 			pane, _ := m.diffPane(true)
 			x := m.mainX() + pane + m.diffGutter
-			y := m.contentRow() + i - m.viewport.YOffset()
+			y := m.contentRow() + m.diffScreenPaneRow(i, true) - m.viewport.YOffset()
 			m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 			m.Update(tea.MouseReleaseMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
 			return x + 2, y

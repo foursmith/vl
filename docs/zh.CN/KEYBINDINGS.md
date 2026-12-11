@@ -101,6 +101,7 @@
 | --- | --- |
 | `[` / `]` | 上一个 / 下一个修改块。 |
 | `Enter` | 展开或折叠附近的上下文。 |
+| `Alt+Z` | 在内联或并排布局中切换自动换行。 |
 | `s` | 暂存或取消暂存选中的更改行，无选区时操作当前修改块。 |
 | `S` | 暂存或取消暂存整个文件。 |
 | `d` | 确认后放弃选中的更改行或当前修改块。 |
@@ -126,6 +127,8 @@
 | `Ctrl+Backspace` / `Ctrl+Delete` | 删除到行首 / 行尾。 |
 
 在 Insert 模式或关闭 Vim 时，`Home` / `End` 跳到行首 / 行尾，`Ctrl+←` / `Ctrl+→` 按词移动。正文中，`Ctrl+Home` / `Ctrl+End` 跳到文件首尾，翻屏键与列表相同。按住 `Shift` 移动光标可扩展选区。鼠标拖动选取文本，双击选词，三击选行。
+
+按 `Alt+Z` 或从命令面板运行**编辑器：切换自动换行**。开启后，在插入模式或关闭 Vim 时，`↑` / `↓` 按屏幕行移动。在 Vim 普通模式和可视模式下，用 `gj` / `gk` 按屏幕行移动。
 
 从命令面板运行「切换 Vim 模式」可启用或关闭 Vim。更多操作见 [Vim 指南](VIM.md)。
 
@@ -178,6 +181,7 @@
   {"command": "editor.closeTab", "keys": "Ctrl+W"},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
   {"command": "file.save", "keys": "Ctrl+S"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},

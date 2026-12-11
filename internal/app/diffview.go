@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -18,40 +19,42 @@ import (
 )
 
 type diffState struct {
-	review           *editor.Document
-	reviewRows       []int
-	reviewLine       map[*diff.Line]int
-	patch            diff.Patch
-	diffPath         string
-	diffOriginal     string
-	diffRepository   string
-	diffChange       *gitservice.Change
-	diffStaged       bool
-	followIndex      bool
-	diffHunk         int
-	diffRowHunks     []int
-	diffRows         []diff.Pair
-	diffGutter       int
-	diffLeft         int
-	diffWidth        int
-	diffLayout       diffLayoutKey
-	patchMetrics     diffPatchMetrics
-	diffSelection    diffSelection
-	diffLoading      bool
-	diffStale        bool
-	diffCancel       context.CancelFunc
-	diffSyntaxCancel context.CancelFunc
-	diffSyntax       map[*diff.Line][]highlight.Span
-	diffOpen         bool
-	diffCommit       string
-	diffPR           gitservice.PullRequest
-	diffPRVersion    string
-	diffSeq          int
-	viewport         viewport.Model
-	read             func(context.Context) (string, error)
-	images           *diffImages
-	contextSource    []string
-	contextFolds     []diffFold
+	review            *editor.Document
+	reviewRows        []int
+	reviewLine        map[*diff.Line]int
+	patch             diff.Patch
+	diffPath          string
+	diffOriginal      string
+	diffRepository    string
+	diffChange        *gitservice.Change
+	diffStaged        bool
+	followIndex       bool
+	diffHunk          int
+	diffRowHunks      []int
+	diffRows          []diff.Pair
+	diffGutter        int
+	diffLeft          int
+	diffWidth         int
+	diffLayout        diffLayoutKey
+	diffScreenLayout  *diffScreenLayout
+	diffAlignedBlocks []diffAlignedBlock
+	patchMetrics      diffPatchMetrics
+	diffSelection     diffSelection
+	diffLoading       bool
+	diffStale         bool
+	diffCancel        context.CancelFunc
+	diffSyntaxCancel  context.CancelFunc
+	diffSyntax        map[*diff.Line][]highlight.Span
+	diffOpen          bool
+	diffCommit        string
+	diffPR            gitservice.PullRequest
+	diffPRVersion     string
+	diffSeq           int
+	viewport          viewport.Model
+	read              func(context.Context) (string, error)
+	images            *diffImages
+	contextSource     []string
+	contextFolds      []diffFold
 
 	waitingForSnapshot bool
 	afterDiscovery     func() tea.Cmd
@@ -68,7 +71,7 @@ func (m *Model) splitDiff() bool {
 }
 
 func (m *Model) setDiffScrollRows() {
-	rows := len(m.diffRows)
+	rows := m.diffScreenCount()
 	if rows > 0 {
 		height := m.viewport.Height()
 		rows += height - height/2 - 1
@@ -93,6 +96,7 @@ func (d *diffState) clearContent() {
 	d.images = nil
 	d.diffRows, d.diffRowHunks = nil, nil
 	d.diffLayout = diffLayoutKey{}
+	d.diffScreenLayout, d.diffAlignedBlocks = nil, nil
 	d.diffSelection = diffSelection{}
 	d.review = nil
 	d.reviewRows = nil
@@ -258,7 +262,7 @@ func (m *Model) finishDiff(msg diffMsg) tea.Cmd {
 	defer func() { m.diffState = bound }()
 	m.setDiffImages(d, msg.images)
 	if msg.raw != d.patch.Raw {
-		d.patch = diff.Parse(msg.raw)
+		d.patch = diff.ParseForView(msg.raw)
 		d.initContextFolds(msg.oldSource)
 		d.diffLayout = diffLayoutKey{}
 		if len(d.patch.Hunks) > 0 {
@@ -471,18 +475,26 @@ func (m *Model) diffView() []string {
 	_, left := m.diffPane(false)
 	_, right := m.diffPane(true)
 	separator := row(" │ ", diffSeparatorWidth, m.colors.Border, m.colors.Background)
-	for i := m.viewport.YOffset(); i < min(len(m.diffRows), m.viewport.YOffset()+m.contentHeight()); i++ {
-		pair := m.diffRows[i]
-		if !m.diffLayout.split || pair.Left != nil && (pair.Left.Kind == diff.Header || pair.Left.Kind == diff.Fold) {
-			lines = append(lines, m.diffRow(pair.Left, w, false, m.diffSelectedRange(i, false)))
+	for y := m.viewport.YOffset(); y < min(m.diffScreenCount(), m.viewport.YOffset()+m.contentHeight()); y++ {
+		leftRow, _, leftSegment := m.diffPanePosition(y, false, 0)
+		leftLine := m.selectionLine(leftRow, false)
+		if !m.diffLayout.split || fullWidthDiffRow(leftLine) {
+			lines = append(lines, m.diffRow(leftLine, w, false, m.diffSelectedRange(leftRow, false), leftSegment))
 		} else {
-			lines = append(lines, m.diffRow(pair.Left, left, false, m.diffSelectedRange(i, false))+separator+m.diffRow(pair.Right, right, true, m.diffSelectedRange(i, true)))
+			rightRow, _, rightSegment := m.diffPanePosition(y, true, 0)
+			leftText := m.diffRow(leftLine, left, false, m.diffSelectedRange(leftRow, false), leftSegment)
+			rightText := m.diffRow(m.selectionLine(rightRow, true), right, true, m.diffSelectedRange(rightRow, true), rightSegment)
+			lines = append(lines, leftText+separator+rightText)
 		}
 	}
 	return lines
 }
 
-func (m *Model) diffRow(line *diff.Line, width int, right bool, selected diffRange) string {
+func fullWidthDiffRow(line *diff.Line) bool {
+	return line != nil && (line.Kind == diff.Header || line.Kind == diff.Fold)
+}
+
+func (m *Model) diffRow(line *diff.Line, width int, right bool, selected diffRange, segment *editorWrapSegment) string {
 	gutter := min(width, max(6, m.diffGutter))
 	if line == nil {
 		return row("", gutter, m.colors.LineNumber, m.colors.Background) + row(strings.Repeat("╱", max(0, width-gutter)), width-gutter, m.colors.DiffPlaceholder, m.colors.Background)
@@ -511,20 +523,28 @@ func (m *Model) diffRow(line *diff.Line, width int, right bool, selected diffRan
 	if line.Kind != diff.Added && line.Kind != diff.Deleted && line.Kind != diff.Context {
 		return row(text, width, fg, bg)
 	}
-	number := line.Old
-	if right || line.Kind == diff.Added {
-		number = line.New
-	}
-	marker := " "
-	if line.Kind == diff.Added {
-		marker = theme.Style(m.colors.GutterAdded, m.colors.Background).Render("+")
-	} else if line.Kind == diff.Deleted {
-		marker = theme.Style(m.colors.GutterDeleted, m.colors.Background).Render("−")
-	}
-	label := fmt.Sprintf("%*d%s ", gutter-2, number, marker)
 	gutterColor := theme.Readable(m.colors.LineNumber, m.colors.Background)
+	first := segment == nil || segment.byteStart == 0
+	marker := " "
+	if first || m.diffLayout.split {
+		if line.Kind == diff.Added {
+			marker = theme.Style(m.colors.GutterAdded, m.colors.Background).Render("+")
+		} else if line.Kind == diff.Deleted {
+			marker = theme.Style(m.colors.GutterDeleted, m.colors.Background).Render("−")
+		}
+	}
+	var label string
+	if first {
+		number := line.Old
+		if right || line.Kind == diff.Added {
+			number = line.New
+		}
+		label = fmt.Sprintf("%*d%s ", gutter-2, number, marker)
+	} else if marker != " " {
+		label = strings.Repeat(" ", max(0, gutter-2)) + marker + " "
+	}
 	var gutterText string
-	if gutter == m.diffGutter && m.expandedDiffFoldStart(line) != nil {
+	if first && gutter == m.diffGutter && m.expandedDiffFoldStart(line) != nil {
 		gutterText = row(m.symbol(symbolFold), 1, m.colors.Foreground, m.colors.Background) +
 			row(label[1:], gutter-1, gutterColor, m.colors.Background)
 	} else {
@@ -537,7 +557,7 @@ func (m *Model) diffRow(line *diff.Line, width int, right bool, selected diffRan
 	} else if line.Kind == diff.Deleted {
 		emphasis, border = m.colors.DeletedText, m.colors.DeletedBorder
 	}
-	overlay := diffCodeOverlay{changeBorder: border}
+	overlay := diffCodeOverlay{changeBorder: border, segment: segment}
 	if logical, ok := m.reviewLine[line]; ok && right == m.diffLayout.split && m.review != nil {
 		overlay.offset = m.review.LineOffset(logical)
 		overlay.matches = m.fileSearchRowRanges(m.review, logical)
@@ -553,6 +573,7 @@ type diffCodeOverlay struct {
 	offset       int
 	flash        *flashState
 	changeBorder string
+	segment      *editorWrapSegment
 }
 
 // Paint token runs only up to the visible right edge, preserving source rune
@@ -573,6 +594,13 @@ func diffCode(colors theme.Palette, code string, spans []highlight.Span, width, 
 	runBG := bg
 	runUnderline := ""
 	spanIndex, column, visual := 0, 0, 0
+	if segment := overlay.segment; segment != nil {
+		code = code[segment.byteStart:segment.byteEnd]
+		left, visual, column = segment.left, segment.cellStart, segment.columnStart
+		spanIndex = sort.Search(len(spans), func(i int) bool { return spans[i].End > column })
+		changeIndex = sort.Search(len(changed), func(i int) bool { return changed[i].End > column })
+		matchIndex = sort.Search(len(matches), func(i int) bool { return matches[i][1] > column })
+	}
 	flush := func() {
 		if run.Len() > 0 {
 			out.WriteString(theme.CodeStyle(color, runBG, runUnderline, font).Render(run.String()))

@@ -107,6 +107,9 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 		{commandFocus, false, []tea.KeyPressMsg{keypress(tea.KeyF2)}, sidebarSection(explorer)},
 		{commandRefresh, false, []tea.KeyPressMsg{keypress(tea.KeyF5)}, refresh},
 		{commandRefresh, true, []tea.KeyPressMsg{keypress('r'), keypress('R'), {Code: 'r', Mod: tea.ModShift}}, refresh},
+		{commandToggleWordWrap, false, []tea.KeyPressMsg{{Code: 'z', Mod: tea.ModAlt}}, func(m *Model, _ tea.Cmd) bool {
+			return m.Preferences().Editor.WordWrap
+		}},
 		{commandSave, false, []tea.KeyPressMsg{ctrl('s')}, func(m *Model, _ tea.Cmd) bool {
 			data, err := os.ReadFile(m.document().Path)
 			return err == nil && !m.document().Dirty() && string(data) == m.document().Text
@@ -281,6 +284,54 @@ func showShortcutTestDiff(m *Model) {
 	showDiffFixture(m)
 	m.renderDiff()
 	m.nextHunk(0)
+}
+
+func TestWordWrapCommandInTextDiff(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		split bool
+	}{{name: "inline"}, {name: "split", split: true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := reviewWorkspace(t, tc.split)
+			path := filepath.Join(t.TempDir(), "vl.config.json")
+			store := config.NewPreferencesStore(path)
+			store.SetBaseline(m.Preferences())
+			m.SetPreferencesStore(store)
+			if m.diffLayout.split != tc.split || m.Preferences().Editor.WordWrap {
+				t.Fatal("expected the requested diff layout with word wrap off")
+			}
+
+			_, cmd := m.Update(tea.KeyPressMsg{Code: 'z', Mod: tea.ModAlt})
+			drain(t, m, cmd)
+			saved, err := config.LoadPreferences(path)
+			if err != nil || !saved.Editor.WordWrap || !m.Preferences().Editor.WordWrap {
+				t.Fatalf("Alt+Z did not persist the shared word wrap setting: %+v, %v", saved.Editor, err)
+			}
+
+			press(m, "ctrl+p")
+			m.input.SetValue(">toggle word wrap")
+			if actions := m.filteredActions(); len(actions) != 1 || actions[0].id != string(commandToggleWordWrap) || actions[0].disabled != "" || actions[0].key != "Alt+Z" {
+				t.Fatalf("unexpected command palette result: %+v", actions)
+			}
+			drain(t, m, press(m, "enter"))
+			saved, err = config.LoadPreferences(path)
+			if err != nil || saved.Editor.WordWrap || m.Preferences().Editor.WordWrap {
+				t.Fatalf("command palette did not clear the shared word wrap setting: %+v, %v", saved.Editor, err)
+			}
+		})
+	}
+}
+
+func TestWordWrapCommandIgnoresImageDiff(t *testing.T) {
+	m := reviewWorkspace(t, false)
+	m.images = &diffImages{}
+	if m.resolveWorkbenchShortcut("alt+z").command == commandToggleWordWrap {
+		t.Fatal("word wrap was bound in an image diff")
+	}
+	m.executeCommand(commandToggleWordWrap, "")
+	if m.Preferences().Editor.WordWrap {
+		t.Fatal("invoking word wrap in an image diff changed the shared setting")
+	}
 }
 
 func TestConfiguredDiffShortcutsUseFocusedDiffAndMenuTarget(t *testing.T) {

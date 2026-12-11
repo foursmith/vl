@@ -207,7 +207,7 @@ func (m *Model) finishReload(msg fileReloadMsg) {
 		t.doc = msg.fresh
 		t.diskNotice = ""
 		t.reloadWhenClean = false
-		m.syncMarkdownImageRows(t)
+		m.syncEditorRows(t)
 		m.clampEditorScroll(t)
 		m.syncWatch()
 		return

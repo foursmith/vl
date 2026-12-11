@@ -60,8 +60,16 @@ func (m *Model) positionEditor(x, y int, extend bool) {
 	if t.vim.VisualMode {
 		t.vim.Reset(d)
 	}
-	line := min(len(d.Lines())-1, max(0, m.editorRowAt(y-m.contentRow(), true)))
-	col := textColumn(d.Lines()[line], min(x-m.mainX(), m.editorWidth()-1)-editorGutterWidth+t.left, t.tableRows()[line])
+	line, image, segment := m.editorScreenAt(y - m.contentRow())
+	last := len(d.Lines()) - 1
+	if image != nil {
+		segment = t.editorTextRows(line) - 1
+	} else if t.wrap != nil && line > last {
+		line, _, segment = t.editorDisplayAt(t.editorLastTextRow())
+	}
+	line = min(last, max(0, line))
+	col := t.editorColumnAt(line, segment, min(x-m.mainX(), m.editorWidth()-1)-editorGutterWidth)
+	t.verticalGoal = editorVerticalGoal{}
 	anchor := d.Anchor
 	if anchor < 0 {
 		anchor = d.Cursor
@@ -97,28 +105,54 @@ func (m *Model) selectionLine(i int, right bool) *diff.Line {
 	return m.diffRows[i].Left
 }
 
-func (m *Model) positionDiff(x, y int, extend bool) {
+func (m *Model) positionDiff(x, y int, extend bool) bool {
 	if len(m.diffRows) == 0 {
-		return
+		return false
 	}
 	s := &m.diffSelection
 	local := x - m.mainX()
+	right := s.right
 	if !extend {
-		right, _ := m.diffPane(true)
-		s.right = m.diffLayout.split && local >= right
+		pane, _ := m.diffPane(true)
+		right = m.diffLayout.split && local >= pane
 	}
-	start, width := m.diffPane(s.right)
+	start, width := m.diffPane(right)
 	local -= start
-	i := min(len(m.diffRows)-1, max(0, m.viewport.YOffset()+y-m.contentRow()))
-	code := codeLine(m.selectionLine(i, s.right))
-	gutter := min(width, m.diffGutter)
-	goal := min(max(0, local-gutter), width-gutter) + m.diffLeft
-	p := textPoint{i, textColumn(code, goal, nil)}
+	screen := min(m.diffScreenCount()-1, max(0, m.viewport.YOffset()+y-m.contentRow()))
+	i, subrow := m.diffScreenPaneAt(screen, right)
+	var p textPoint
+	if i >= 0 {
+		gutter := min(width, m.diffGutter)
+		cell := min(max(0, local-gutter), width-gutter)
+		p = textPoint{i, m.diffColumnAt(i, subrow, cell, right)}
+	} else {
+		// Padding is the boundary between two source lines. End a downward
+		// drag on the preceding line and an upward drag on the following line.
+		forward := extend && screen < m.diffScreenPaneRow(s.anchor.row, right)
+		i, _ = m.diffNearestPaneAt(screen, right, forward)
+		if i < 0 {
+			forward = !forward
+			i, _ = m.diffNearestPaneAt(screen, right, forward)
+		}
+		if i < 0 {
+			if !extend {
+				*s = diffSelection{}
+				m.syncReviewMouse()
+			}
+			return false
+		}
+		p = textPoint{row: i}
+		if !forward {
+			p.col = utf8.RuneCountInString(codeLine(m.selectionLine(i, right)))
+		}
+	}
+	m.tabs[m.activeTab].verticalGoal = editorVerticalGoal{}
 	if !extend {
-		s.anchor, s.active = p, true
+		s.right, s.anchor, s.active = right, p, true
 	}
 	s.cursor = p
 	m.syncReviewMouse()
+	return true
 }
 
 func (s diffSelection) bounds() (textPoint, textPoint) {
@@ -138,12 +172,12 @@ func (m *Model) diffSelectedRange(i int, right bool) diffRange {
 	if i < a.row || i > b.row {
 		return diffRange{}
 	}
-	start, end := 0, utf8.RuneCountInString(codeLine(m.selectionLine(i, right)))
+	start, end := 0, b.col
 	if i == a.row {
 		start = a.col
 	}
-	if i == b.row {
-		end = b.col
+	if i != b.row {
+		end = utf8.RuneCountInString(codeLine(m.selectionLine(i, right)))
 	}
 	return diffRange{start, end}
 }
@@ -237,7 +271,9 @@ func (m *Model) beginTextDrag(msg tea.MouseClickMsg) {
 		}
 		m.textDrag = d
 	} else if m.diffOpen {
-		m.positionDiff(msg.X, msg.Y, extend && m.diffSelection.active)
+		if !m.positionDiff(msg.X, msg.Y, extend && m.diffSelection.active) {
+			return
+		}
 		if msg.Mod == 0 && m.diffSelection.active {
 			s := &m.diffSelection
 			line := codeLine(m.selectionLine(s.cursor.row, s.right))

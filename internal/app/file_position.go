@@ -8,7 +8,7 @@ import (
 
 func documentPosition(t tab) config.FilePosition {
 	line, column := t.doc.Position()
-	position := config.FilePosition{Line: line, Column: column, Top: t.top, Left: t.left}
+	position := config.FilePosition{Line: line, Column: column, Top: t.top, TopColumn: t.topWrapColumn, Left: t.left}
 	if t.scopeText == t.doc.Text && len(t.folds) > 0 {
 		lines := t.doc.Lines()
 		for _, fold := range t.folds {
@@ -55,6 +55,7 @@ func (m *Model) restoreFilePosition(t *tab) {
 	if exists {
 		t.doc.SetPosition(saved.Line, saved.Column)
 		t.top, t.left = max(0, saved.Top), max(0, saved.Left)
+		t.topWrapColumn = max(0, saved.TopColumn)
 		t.syncCodeScopes()
 		t.folds = nil
 		lines := t.doc.Lines()

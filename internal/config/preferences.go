@@ -18,8 +18,13 @@ import (
 type Preferences struct {
 	Language   string     `json:"language,omitempty"`
 	Appearance Appearance `json:"appearance,omitzero"`
+	Editor     Editor     `json:"editor,omitzero"`
 	Features   Features   `json:"features,omitzero"`
 	Vim        Vim        `json:"vim,omitzero"`
+}
+
+type Editor struct {
+	WordWrap bool `json:"wordWrap,omitempty"`
 }
 
 type Features struct {

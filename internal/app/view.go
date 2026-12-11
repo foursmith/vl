@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -117,11 +118,27 @@ func (m *Model) SetTerminalSize(width, height int) {
 	if m.width == width && m.height == height {
 		return
 	}
+	preserveTop := m.editorWordWrap && m.editorViewportDetached()
 	m.width, m.height = width, height
-	m.resize()
+	m.resizeLayout(preserveTop)
 }
 
 func (m *Model) resize() {
+	m.resizeLayout(m.editorWordWrap && m.editorViewportDetached())
+}
+
+func (m *Model) editorViewportDetached() bool {
+	if !m.editing() {
+		return false
+	}
+	t := &m.tabs[m.activeTab]
+	line, column := t.doc.Position()
+	row, _ := t.editorCaret(line, column)
+	top := t.editorDisplayTop()
+	return row < top || row >= top+m.contentHeight()
+}
+
+func (m *Model) resizeLayout(preserveEditorTop bool) {
 	m.minimapDrag = nil
 	unchangedPosition := false
 	if m.document() != nil {
@@ -136,7 +153,13 @@ func (m *Model) resize() {
 	m.ensureSidebar()
 	m.clampSearch()
 
-	m.ensureEditor()
+	if preserveEditorTop && m.editing() {
+		t := &m.tabs[m.activeTab]
+		m.syncEditorRows(t)
+		m.clampEditorScroll(t)
+	} else {
+		m.ensureEditor()
+	}
 	// Layout adjustments alone do not make an untouched position worth saving.
 	if unchangedPosition {
 		m.tabs[m.activeTab].capturePosition()
@@ -370,14 +393,15 @@ func (m *Model) editorCursor() *tea.Cursor {
 	}
 	t := &m.tabs[m.activeTab]
 	line, col := t.doc.Position()
-	y := t.editorDisplayRow(line) - t.editorDisplayTop()
+	row, cell := t.editorCaret(line, col)
+	y := row - t.editorDisplayTop()
 	sticky := m.editorStickyRows()
-	if index := slices.Index(sticky, line); index >= 0 {
+	if index := slices.Index(sticky, line); index >= 0 && row == t.editorDisplayRow(line) {
 		y = index
 	} else if y < len(sticky) {
 		return nil
 	}
-	x := editorGutterWidth + t.editorColumn(line, col) - t.left
+	x := editorGutterWidth + cell
 	if x < editorGutterWidth || x >= m.editorWidth() || y < 0 || y >= m.contentHeight() || m.fileFindAt(m.mainX()+x, m.contentRow()+y) {
 		return nil
 	}
@@ -432,11 +456,20 @@ type diffLayoutKey struct {
 
 func (m *Model) renderDiff() {
 	w, height := m.mainWidth(), m.contentHeight()
+	topRow, _, topRight, anchor := m.diffScreenPosition(m.viewport.YOffset())
+	screenForAnchor := func(row int, right bool) int {
+		if anchor != nil && m.diffWrapping() {
+			screen, _ := m.diffCaret(row, anchor.columnStart, right)
+			return screen
+		}
+		return m.diffScreenPaneRow(row, right)
+	}
 	m.viewport.SetWidth(w)
 	heightChanged := m.viewport.Height() != height
 	m.viewport.SetHeight(height)
 	if m.images != nil {
 		m.diffRows, m.diffRowHunks = nil, nil
+		m.diffScreenLayout, m.diffAlignedBlocks = nil, nil
 		m.diffSelection = diffSelection{}
 		m.diffHunk = -1
 		m.viewport.SetContent("")
@@ -444,13 +477,22 @@ func (m *Model) renderDiff() {
 	}
 	key := diffLayoutKey{m.patch.Raw, m.diffPath, m.splitDiff()}
 	if m.diffRows != nil && m.diffLayout == key {
+		changed := m.syncDiffLayout()
 		m.clampDiffHorizontal()
-		if heightChanged {
+		if changed || heightChanged {
 			m.setDiffScrollRows()
+		}
+		if changed {
+			m.viewport.SetYOffset(screenForAnchor(topRow, topRight))
 		}
 		return
 	}
+	var topLine *diff.Line
+	if m.diffScreenLayout != nil && m.diffLayout.split != key.split {
+		topLine = m.selectionLine(topRow, topRight)
+	}
 	m.diffLayout = key
+	m.diffScreenLayout, m.diffAlignedBlocks = nil, nil
 	m.diffSelection = diffSelection{}
 	m.diffDrag = nil
 	metrics := m.measurePatch()
@@ -522,8 +564,22 @@ func (m *Model) renderDiff() {
 		foldWidth = 1
 	}
 	m.diffGutter = max(4, len(fmt.Sprint(largest))+foldWidth) + 2
+	if key.split {
+		m.diffAlignedBlocks = alignDiffBlocks(m.diffRows)
+	}
+	m.syncDiffLayout()
 	m.clampDiffHorizontal()
 	m.setDiffScrollRows()
+	top := m.diffScreenRow(topRow)
+	if topLine != nil {
+		for i, pair := range m.diffRows {
+			if pair.Left == topLine || pair.Right == topLine {
+				top = screenForAnchor(i, key.split && pair.Right == topLine)
+				break
+			}
+		}
+	}
+	m.viewport.SetYOffset(top)
 	m.rebuildReview()
 }
 
@@ -532,12 +588,18 @@ func (m *Model) nextHunk(delta int) {
 		return
 	}
 	m.diffHunk = min(max(0, m.diffHunk+delta), len(m.patch.Hunks)-1)
+	first, top := -1, m.diffScreenCount()
 	for i, hunk := range m.diffRowHunks {
 		if hunk == m.diffHunk {
-			m.viewport.SetYOffset(i)
-			m.reviewToRow(i)
-			break
+			if first < 0 {
+				first = i
+			}
+			top = min(top, m.diffScreenRow(i))
 		}
+	}
+	if first >= 0 {
+		m.viewport.SetYOffset(top)
+		m.reviewToRow(first)
 	}
 }
 
@@ -548,34 +610,38 @@ func (m *Model) ensureEditor() {
 	t := &m.tabs[m.activeTab]
 	line, col := t.doc.Position()
 	t.revealFold(line)
-	m.syncMarkdownImageRows(t)
-	cursorRow, top := t.editorDisplayRow(line), t.editorDisplayTop()
+	m.syncEditorRows(t)
+	cursorRow, cell := t.editorCaret(line, col)
+	top := t.editorDisplayTop()
 	if cursorRow < top {
 		t.setEditorDisplayTop(cursorRow)
 	} else if cursorRow >= top+m.contentHeight() {
 		t.setEditorDisplayTop(cursorRow - m.contentHeight() + 1)
 	}
 	m.clampEditorScroll(t)
-	m.revealEditorRow(line)
-	visual := t.editorColumn(line, col)
-	w := max(1, m.editorWidth()-editorGutterWidth)
-	if visual < t.left {
-		t.left = visual
-	}
-	if visual >= t.left+w {
-		t.left = visual - w + 1
+	m.revealEditorRow(line, cursorRow)
+	if t.wrap == nil {
+		w := max(1, m.editorWidth()-editorGutterWidth)
+		if cell < 0 {
+			t.left += cell
+		} else if cell >= w {
+			t.left += cell - w + 1
+		}
 	}
 	m.ensureTabVisible()
 }
 
 // Allow scrolling the last text row to the middle while keeping any trailing image reachable.
 func (m *Model) clampEditorScroll(t *tab) {
-	t.setEditorDisplayTop(min(t.editorDisplayTop(), m.editorMaxTop(t)))
+	top, limit := t.editorDisplayTop(), m.editorMaxTop(t)
+	if t.wrap == nil || top > limit {
+		t.setEditorDisplayTop(min(top, limit))
+	}
 }
 
 func (m *Model) editorMaxTop(t *tab) int {
 	height := m.contentHeight()
-	lastRow := t.editorDisplayRow(len(t.doc.Lines()) - 1)
+	lastRow := t.editorLastTextRow()
 	maxTop := max(0, lastRow-height/2)
 	if cache := t.markdownImages; cache != nil && len(cache.blocks) > 0 {
 		last := cache.blocks[len(cache.blocks)-1]
@@ -624,13 +690,19 @@ type editorRenderKey struct {
 	findOptions                               searchservice.Options
 	text                                      string
 	selectionStart, selectionEnd, width, left int
+	wrap                                      *editorWrapLayout
+}
+
+type editorRowID struct {
+	line, segment int
+	sticky        bool
 }
 
 type editorRowKey struct {
-	current, sticky, stickyBorder bool
-	guideColumn                   int
-	guideColor                    string
-	gitMark                       byte
+	activeLine, current, stickyBorder bool
+	guideColumn                       int
+	guideColor                        string
+	gitMark                           byte
 }
 
 type editorRenderedRow struct {
@@ -646,7 +718,8 @@ func (m *Model) editorLines() []string {
 	source := d.Lines()
 	highlights := t.highlightRows(source)
 	tableRows := t.tableRows()
-	line, _ := d.Position()
+	line, column := d.Position()
+	cursorSegment := t.editorSegmentIndex(line, column)
 	a, b := d.Selection()
 	guides := t.editorGuides(source)
 	flash := m.flash
@@ -662,35 +735,34 @@ func (m *Model) editorLines() []string {
 	if m.findHidden {
 		findOptions = searchservice.Options{}
 	}
-	key := editorRenderKey{findOptions: findOptions, flashRevision: m.flashRevision, text: d.Text, width: width, left: t.left}
+	key := editorRenderKey{findOptions: findOptions, flashRevision: m.flashRevision, text: d.Text, width: width, left: t.left, wrap: t.wrap}
 	if a != b {
 		key.selectionStart, key.selectionEnd = a, b
 	}
 	if t.renderedRows == nil || t.renderKey != key {
 		t.renderKey = key
-		t.renderedRows = make(map[int]editorRenderedRow, height)
+		t.renderedRows = make(map[editorRowID]editorRenderedRow, height)
 	}
 	top := t.editorDisplayTop()
-	for i := range t.renderedRows {
-		display := t.editorDisplayRow(i)
-		if !slices.Contains(sticky, i) && (display < top+len(sticky) || display >= top+height) {
-			delete(t.renderedRows, i)
+	for id := range t.renderedRows {
+		display := t.editorDisplayRow(id.line) + id.segment
+		if id.sticky && !slices.Contains(sticky, id.line) || !id.sticky && (display < top+len(sticky) || display >= top+height) {
+			delete(t.renderedRows, id)
 		}
 	}
 	lines := make([]string, 0, height)
 	var blank string
 	currentRow := -1
+	matchLine := -1
+	var matches [][2]int
 	for y := 0; y < height; y++ {
-		i, image, imageOffset := t.editorDisplayAt(top + y)
-		isSticky := y < len(sticky)
-		if isSticky {
-			i = sticky[y]
-		} else if image != nil {
+		i, image, index, isSticky := t.editorViewportRow(top, y, sticky)
+		if image != nil {
 			content := ""
 			if image.image == nil {
-				content = m.markdownRemoteImageRow(t.markdownImages, image, imageOffset)
-			} else if mdRows := image.image.regionRows(image.region); imageOffset <= len(mdRows) {
-				content = mdRows[imageOffset-1]
+				content = m.markdownRemoteImageRow(t.markdownImages, image, index)
+			} else if mdRows := image.image.regionRows(image.region); index <= len(mdRows) {
+				content = mdRows[index-1]
 			}
 			lines = append(lines, row("", editorGutterWidth, m.colors.Foreground, m.colors.Background)+row(content, textWidth, m.colors.Foreground, m.colors.Background))
 			continue
@@ -702,17 +774,26 @@ func (m *Model) editorLines() []string {
 			lines = append(lines, blank)
 			continue
 		}
-		highlightCurrentLine := i == line && a == b
+		highlightCurrentLine := i == line && index == cursorSegment && a == b
 		if highlightCurrentLine && !isSticky {
 			currentRow = y
 		}
-		rowKey := editorRowKey{current: i == line, sticky: isSticky, stickyBorder: isSticky && y == len(sticky)-1, gitMark: t.editorDiff.mark(d, i, len(source))}
+		id := editorRowID{line: i, segment: index, sticky: isSticky}
+		rowKey := editorRowKey{activeLine: i == line && index == 0, current: highlightCurrentLine, stickyBorder: isSticky && y == len(sticky)-1}
+		if index == 0 {
+			rowKey.gitMark = t.editorDiff.mark(d, i, len(source))
+		}
+		left, byteStart, byteEnd, visual, runeIndex := t.left, 0, len(source[i]), 0, 0
+		if segment := t.editorSegmentAt(i, index); segment != nil {
+			left, byteStart, byteEnd = segment.left, segment.byteStart, segment.byteEnd
+			visual, runeIndex = segment.cellStart, segment.columnStart
+		}
 		var rowBracket bracketGuide
-		if !isSticky && bracket.color != "" && bracket.column >= t.left && i > bracket.start && i < bracket.end {
+		if !isSticky && bracket.color != "" && bracket.column >= left && i > bracket.start && i < bracket.end {
 			rowBracket = bracket
 			rowKey.guideColumn, rowKey.guideColor = bracket.column, bracket.color
 		}
-		if rendered, ok := t.renderedRows[i]; ok && rendered.key == rowKey {
+		if rendered, ok := t.renderedRows[id]; ok && rendered.key == rowKey {
 			lines = append(lines, rendered.text)
 			continue
 		}
@@ -752,20 +833,23 @@ func (m *Model) editorLines() []string {
 			}
 			run.WriteString(s)
 		}
-		matches := m.fileSearchRowRanges(d, i)
-		matchIndex := 0
-		spans := highlights.at(i)
-		spanIndex := 0
-		visual, runeIndex := 0, 0
-		input := source[i]
-		padding := tableRows[i]
-		if len(padding) == 0 && d.PlainASCII(i) {
-			start := min(t.left, len(input))
-			input = input[start:]
-			visual, runeIndex = start, start
+		if matchLine != i {
+			matches = m.fileSearchRowRanges(d, i)
+			matchLine = i
 		}
-		right := t.left + textWidth
-		iter := graphemes.FromString(input)
+		spans := highlights.at(i)
+		padding := tableRows[i]
+		if t.wrap == nil && len(padding) == 0 && d.PlainASCII(i) {
+			byteStart = min(left, byteEnd)
+			visual, runeIndex = byteStart, byteStart
+		}
+		matchIndex, spanIndex := 0, 0
+		if runeIndex > 0 {
+			matchIndex = sort.Search(len(matches), func(j int) bool { return matches[j][1] > runeIndex })
+			spanIndex = sort.Search(len(spans), func(j int) bool { return spans[j].End > runeIndex })
+		}
+		right := left + textWidth
+		iter := graphemes.FromString(source[i][byteStart:byteEnd])
 		for iter.Next() {
 			cluster := iter.Value()
 			j := runeIndex
@@ -774,15 +858,15 @@ func (m *Model) editorLines() []string {
 			if gapStart >= right {
 				break
 			}
-			visual += padding[iter.Start()]
+			visual += padding[byteStart+iter.Start()]
 			start := visual
 			s := displayCluster(cluster, visual)
 			visual += ansi.StringWidth(s)
-			if visual <= t.left {
+			if visual <= left {
 				continue
 			}
-			if start < t.left {
-				s = strings.Repeat(" ", visual-t.left)
+			if start < left {
+				s = strings.Repeat(" ", visual-left)
 			}
 			fg := m.colors.Foreground
 			cellBG := bg
@@ -829,7 +913,7 @@ func (m *Model) editorLines() []string {
 					font = theme.Bold
 				}
 			}
-			if gap := min(start, right) - max(gapStart, t.left); gap > 0 {
+			if gap := min(start, right) - max(gapStart, left); gap > 0 {
 				appendRun(strings.Repeat(" ", gap), fg, cellBG, underline, font)
 			}
 			if start >= right {
@@ -838,7 +922,8 @@ func (m *Model) editorLines() []string {
 			appendRun(s, fg, cellBG, underline, font)
 		}
 		selectedEOL := offset+d.LineRuneCount(i) >= a && offset+d.LineRuneCount(i) < b
-		if selectedEOL && visual >= t.left && visual < right {
+		lastSegment := byteEnd == len(source[i])
+		if selectedEOL && lastSegment && visual >= left && visual < right {
 			selectionBG := bg
 			if m.colors.EditorSelection != "" {
 				selectionBG = theme.Composite(m.colors.EditorSelection, bg)
@@ -850,15 +935,15 @@ func (m *Model) editorLines() []string {
 			appendRun(" ", fg, selectionBG, "", 0)
 		}
 		flush()
-		if foldedLines > 0 {
+		if foldedLines > 0 && lastSegment {
 			text.WriteString(theme.TextStyle(m.colors.Accent, bg).Render(" … " + m.tr("%d lines", foldedLines)))
 		}
 		numberColor := m.colors.LineNumber
-		if i == line {
+		if rowKey.activeLine {
 			numberColor = m.colors.LineNumberActive
 		}
 		number := fmt.Sprintf("%*d", editorGutterWidth-2, i+1)
-		if foldedLines > 0 {
+		if foldedLines > 0 && index == 0 {
 			numberColor = m.colors.Accent
 		}
 		marker, markerColor := " ", numberColor
@@ -870,7 +955,9 @@ func (m *Model) editorLines() []string {
 		case '-':
 			marker, markerColor = "-", m.colors.GutterDeleted
 		}
-		if foldedLines > 0 {
+		if index > 0 {
+			number = strings.Repeat(" ", editorGutterWidth-2)
+		} else if foldedLines > 0 {
 			if number[0] == ' ' {
 				number = ">" + number[1:]
 			} else if rowKey.gitMark == 0 {
@@ -885,11 +972,11 @@ func (m *Model) editorLines() []string {
 		if i >= 99999 || width < editorGutterWidth+1 {
 			rendered = row(rendered, width, m.colors.Foreground, m.colors.Background)
 		}
-		rendered = guides.decorate(rendered, i, editorGutterWidth, t.left, rowBracket, m.colors)
+		rendered = guides.decorate(rendered, i, editorGutterWidth, left, rowBracket, m.colors)
 		if rowKey.stickyBorder {
 			rendered = underlineRow(rendered, theme.Composite(m.colors.StickyBorder, m.colors.StickyBackground), 0)
 		}
-		t.renderedRows[i] = editorRenderedRow{key: rowKey, text: rendered}
+		t.renderedRows[id] = editorRenderedRow{key: rowKey, text: rendered}
 		lines = append(lines, rendered)
 	}
 
@@ -967,9 +1054,8 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 		}
 		m.beginTextDrag(msg)
 		if !m.editing() && m.diffOpen {
-			i := m.viewport.YOffset() + msg.Y - m.contentRow()
-			if i < len(m.diffRowHunks) && m.diffRowHunks[i] >= 0 {
-				m.diffHunk = m.diffRowHunks[i]
+			if hunk := m.diffHunkAtScreen(m.viewport.YOffset() + msg.Y - m.contentRow()); hunk >= 0 {
+				m.diffHunk = hunk
 			}
 		}
 	}

@@ -1,12 +1,12 @@
 package app
 
 import (
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/clipperhouse/uax29/v2/graphemes"
 	"github.com/foursmith/vl/internal/editor"
 	"github.com/foursmith/vl/internal/highlight"
@@ -59,7 +59,7 @@ type minimapLayout struct {
 
 func (m *Model) minimapLayout(t *tab) minimapLayout {
 	height := m.contentHeight()
-	rows := t.editorDisplayRow(len(t.doc.Lines())-1) + 1
+	rows := t.editorLastTextRow() + 1
 	if c := t.markdownImages; c != nil && len(c.blocks) > 0 {
 		last := c.blocks[len(c.blocks)-1]
 		rows = max(rows, last.first+last.region.Rows)
@@ -107,6 +107,7 @@ type minimapGeometry struct {
 	layout        minimapLayout
 	firstFoldRow  *int
 	imageRevision uint64
+	wrapWidth     int
 }
 
 func (m *Model) minimapKey(t *tab) minimapRasterKey {
@@ -120,6 +121,9 @@ func (m *Model) minimapKey(t *tab) minimapRasterKey {
 		_, _, columns = style.pixelScale(layout.height, samples)
 	}
 	projection := minimapProjection{text: t.doc.Text, samples: samples, columns: columns, minimapGeometry: minimapGeometry{layout: layout}}
+	if t.wrap != nil {
+		projection.wrapWidth = t.wrap.width
+	}
 	if len(t.foldRows) > 0 {
 		// Folding replaces this slice, so its identity tracks the projection.
 		projection.firstFoldRow = &t.foldRows[0]
@@ -130,9 +134,13 @@ func (m *Model) minimapKey(t *tab) minimapRasterKey {
 	return minimapRasterKey{minimapRasterStyle: style, projection: projection, syntax: t.minimap.syntax}
 }
 
-func (p minimapProjection) sampleRows(t *tab) func(func(int, int) bool) {
+func (p minimapProjection) sampleRows(t *tab) func(func(minimapSample) bool) {
 	source := t.doc.Lines()
-	return func(yield func(int, int) bool) {
+	var tables map[int]tablePadding
+	if p.wrapWidth > 0 {
+		tables = t.tableRows()
+	}
+	return func(yield func(minimapSample) bool) {
 		for sample := range p.samples {
 			first := p.layout.displayRow(sample, p.samples)
 			if first >= p.layout.rows {
@@ -146,11 +154,15 @@ func (p minimapProjection) sampleRows(t *tab) func(func(int, int) bool) {
 			for probe := range probes {
 				slot := (sample + probe) % probes
 				display := first + int(int64(slot*256+phase)*int64(count)/int64(probes*256))
-				line, image, _ := t.editorDisplayAt(display)
-				if image != nil || count > 1 && !minimapHasInk(source[line], p.columns) {
+				line, image, segment := t.editorDisplayAt(display)
+				if image != nil {
 					continue
 				}
-				if !yield(sample, line) {
+				entry := minimapSample{sample, line, t.editorSegmentAt(line, segment), tables[line]}
+				if count > 1 && !entry.source(source[line], nil).hasInk(p.columns) {
+					continue
+				}
+				if !yield(entry) {
 					return
 				}
 				break
@@ -159,8 +171,8 @@ func (p minimapProjection) sampleRows(t *tab) func(func(int, int) bool) {
 	}
 }
 
-func minimapHasInk(text string, columns int) bool {
-	for range (minimapSource{text: text}).inkRanges(columns) {
+func (s minimapSource) hasInk(columns int) bool {
+	for range s.inkRanges(columns) {
 		return true
 	}
 	return false
@@ -223,16 +235,34 @@ func (m *Model) minimapStyle() minimapRasterStyle {
 }
 
 type minimapSource struct {
-	text  string
-	spans []highlight.Span
+	text                 string
+	spans                []highlight.Span
+	padding              tablePadding
+	byteStart, runeStart int
+	cellStart, left      int
 }
 
-type minimapSample struct{ index, line int }
+type minimapSample struct {
+	index, line int
+	segment     *editorWrapSegment
+	padding     tablePadding
+}
+
+func (s minimapSample) source(text string, spans []highlight.Span) minimapSource {
+	if s.segment == nil {
+		return minimapSource{text: text, spans: spans, padding: s.padding}
+	}
+	row := s.segment
+	return minimapSource{
+		text: text[row.byteStart:row.byteEnd], spans: spans, padding: s.padding,
+		byteStart: row.byteStart, runeStart: row.columnStart, cellStart: row.cellStart, left: row.left,
+	}
+}
 
 func minimapSamples(t *tab, projection minimapProjection) []minimapSample {
-	samples := make([]minimapSample, 0, min(len(t.doc.Lines()), projection.samples))
-	for index, line := range projection.sampleRows(t) {
-		samples = append(samples, minimapSample{index, line})
+	samples := make([]minimapSample, 0, min(projection.layout.rows, projection.samples))
+	for sample := range projection.sampleRows(t) {
+		samples = append(samples, sample)
 	}
 	return samples
 }
@@ -252,7 +282,7 @@ func minimapSources(source []string, mapping []minimapSample, key minimapRasterK
 		}
 	}
 	for _, sample := range mapping {
-		samples[sample.index] = minimapSource{source[sample.line], colors.at(sample.line)}
+		samples[sample.index] = sample.source(source[sample.line], colors.at(sample.line))
 	}
 	return samples
 }
@@ -264,18 +294,18 @@ type minimapInkRange struct {
 
 func (s minimapSource) inkRanges(limit int) func(func(minimapInkRange) bool) {
 	return func(yield func(minimapInkRange) bool) {
-		col, offset, span := 0, 0, 0
+		cell, offset := s.cellStart, s.runeStart
+		span := sort.Search(len(s.spans), func(i int) bool { return s.spans[i].End > offset })
 		iter := graphemes.FromString(s.text)
-		for col < limit && iter.Next() {
+		for cell-s.left < limit && iter.Next() {
 			cluster := iter.Value()
-			width, ink := 1, cluster != " "
-			if cluster == "\t" {
-				width, ink = 4-col%4, false
-			} else if len(cluster) != 1 || cluster[0] >= 127 || cluster[0] < 32 {
-				width = ansi.StringWidth(displayCluster(cluster, col))
+			cell += s.padding[s.byteStart+iter.Start()]
+			col := cell - s.left
+			width, ink := editorClusterWidth(cluster, cell), cluster != " "
+			if len(cluster) != 1 || cluster[0] >= 127 || cluster[0] < 32 {
 				ink = strings.IndexFunc(cluster, minimapInk) >= 0
 			}
-			if ink && width > 0 {
+			if ink && width > 0 && col < limit && col+width > 0 {
 				for span < len(s.spans) && s.spans[span].End <= offset {
 					span++
 				}
@@ -283,12 +313,12 @@ func (s minimapSource) inkRanges(limit int) func(func(minimapInkRange) bool) {
 				if span < len(s.spans) && s.spans[span].Start <= offset {
 					color = s.spans[span].Color
 				}
-				if !yield(minimapInkRange{col, min(col+width, limit), color}) {
+				if !yield(minimapInkRange{max(0, col), min(col+width, limit), color}) {
 					return
 				}
 			}
 			offset += utf8.RuneCountInString(cluster)
-			col += width
+			cell += width
 		}
 	}
 }

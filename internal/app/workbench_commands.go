@@ -36,6 +36,7 @@ const (
 	commandFocus           commandID = "sidebar.toggleFocus"
 	commandRefresh         commandID = "workbench.refresh"
 	commandDiffLayout      commandID = "diff.toggleLayout"
+	commandToggleWordWrap  commandID = "editor.toggleWordWrap"
 	commandSave            commandID = "file.save"
 	commandClose           commandID = "editor.closeTab"
 	commandCloseOthers     commandID = "editor.closeOtherTabs"
@@ -105,6 +106,11 @@ func (m *Model) executeCommand(id commandID, tabKey string) tea.Cmd {
 	case commandDiffLayout:
 		m.split = !m.split
 		m.renderDiff()
+	case commandToggleWordWrap:
+		if m.canToggleWordWrap() {
+			m.setEditorWordWrap(!m.editorWordWrap)
+			return m.savePreferences()
+		}
 	case commandPreviousHunk:
 		m.nextHunk(-1)
 	case commandNextHunk:
@@ -148,6 +154,10 @@ func (m *Model) executeCommand(id commandID, tabKey string) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+func (m *Model) canToggleWordWrap() bool {
+	return m.editing() || m.diffOpen && m.images == nil && (len(m.reviewRows) > 0 || m.patch.Deleted > 0)
 }
 
 func (m *Model) commandTabIndex(target string) (int, bool) {

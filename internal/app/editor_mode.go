@@ -34,6 +34,10 @@ func (m *Model) editorActions() []action {
 	if !m.canSetFileSyntax() {
 		syntaxReason = m.tr("Open a text file first")
 	}
+	wrapReason := ""
+	if !m.canToggleWordWrap() {
+		wrapReason = m.tr("Open a text file or text diff first")
+	}
 	tabReason := ""
 	if m.activeTab < 0 {
 		tabReason = m.tr("No active tab")
@@ -50,6 +54,7 @@ func (m *Model) editorActions() []action {
 		}},
 		{"language.select", m.tr("Preferences: Configure Display Language"), "", "", m.openLanguagePicker},
 		{"file.syntax", m.tr("Change Syntax Highlighting"), "", syntaxReason, m.openFileSyntaxPicker},
+		m.commandAction(commandToggleWordWrap, "Editor: Toggle Word Wrap", wrapReason, ""),
 		m.commandAction(commandSave, "File: Save", docReason, ""),
 		m.commandAction(commandClose, "View: Close Editor", tabReason, ""),
 		m.commandAction(commandCloseOthers, "View: Close Other Editors", tabReason, ""),

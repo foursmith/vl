@@ -72,14 +72,14 @@ func (m *Model) revealSearchMatch(d *editor.Document, start, end int) {
 	m.centerTextCursor()
 }
 
-// Ordinary literal searches scan only visible rows. Regex searches cache whole
-// document ranges so matches spanning lines use the same results as navigation.
+// Literal searches normally scan visible rows. Wrapped diffs and regex searches
+// reuse the document ranges so a continuation doesn't rescan the source line.
 func (m *Model) fileSearchRowRanges(d *editor.Document, line int) [][2]int {
 	options := m.findWidget.matchOptions()
 	if m.findHidden || options.Query == "" {
 		return nil
 	}
-	if !options.Regex {
+	if !options.Regex && (!m.diffWrapping() || d != m.review) {
 		return matchedSearchRanges(d.Lines()[line], options.Query, m.fileSearchMatcher(options))
 	}
 	cache := m.fileFindCache()

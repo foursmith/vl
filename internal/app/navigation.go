@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"sort"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -99,44 +98,71 @@ func (m *Model) scrollTextHalfPage(k string) {
 	}
 	t := &m.tabs[m.activeTab]
 	height := m.contentHeight()
+	wrapped := false
 	revealCursor := true
-	targetLine := func(line, delta int) int {
+	targetPosition := func(delta int) (int, int) {
+		line, column := d.Position()
 		if m.editing() {
-			m.syncMarkdownImageRows(t)
+			m.syncEditorRows(t)
+			wrapped = t.wrap != nil
 			top := t.editorDisplayTop()
-			cursor := min(top+height-1, max(top, t.editorDisplayRow(line)))
+			var cursor, cell int
+			if wrapped {
+				cursor, cell = t.screenMotionOrigin(line, column)
+			} else {
+				cursor = t.editorDisplayRow(line)
+			}
+			row := min(top+height-1, max(top, cursor)) + delta
 			t.setEditorDisplayTop(top + delta)
 			m.clampEditorScroll(t)
-			target, image, _ := t.editorDisplayAt(cursor + delta)
+			target, image, _ := t.editorDisplayAt(row)
+			if wrapped {
+				target, column = t.screenTextPosition(row, cell, delta)
+				if image != nil {
+					cursor, _ := t.editorCaret(target, column)
+					top := t.editorDisplayTop()
+					revealCursor = cursor >= top && cursor < top+height
+				}
+				return target, column
+			}
 			// An embedded image can fill the viewport without a text row to reveal.
 			if image != nil && t.editorDisplayRow(target) < t.editorDisplayTop() {
 				next, _, _ := t.editorDisplayAt(image.first + image.region.Rows)
 				if next < len(d.Lines()) && t.editorDisplayRow(next) < t.editorDisplayTop()+height {
-					return next
+					return next, column
 				}
 				revealCursor = false
 			}
-			return target
+			return target, column
 		}
 		if len(m.reviewRows) == 0 {
-			return line
+			return line, column
 		}
 		top := m.viewport.YOffset()
-		cursor := m.reviewRows[min(line, len(m.reviewRows)-1)]
+		right := m.diffLayout.split
+		wrapped = m.diffWrapping()
+		var cursor, cell int
+		if wrapped {
+			cursor, cell = m.reviewScreenMotionOrigin(line, column)
+		} else {
+			cursor = m.diffScreenPaneRow(m.reviewRows[min(line, len(m.reviewRows)-1)], right)
+		}
 		target := min(top+height-1, max(top, cursor)) + delta
 		m.viewport.SetYOffset(top + delta)
-		index := sort.SearchInts(m.reviewRows, target)
-		if delta < 0 && index > 0 && (index == len(m.reviewRows) || m.reviewRows[index] != target) {
-			index--
+		line, subrow := m.reviewScreenTarget(target, delta)
+		if wrapped {
+			column = m.diffColumnAt(m.reviewRows[line], subrow, cell, right)
 		}
-		return min(index, len(m.reviewRows)-1)
+		return line, column
 	}
 	delta := pageDelta(k, height)
 	if m.vimDisabled {
-		line, col := d.Position()
-		d.SetPosition(targetLine(line, delta), col)
+		d.SetPosition(targetPosition(delta))
 	} else {
-		t.vim.ScrollPage(d, delta, targetLine)
+		t.vim.ScrollPage(d, delta, targetPosition)
+	}
+	if wrapped {
+		t.verticalGoal.cursor = d.Cursor
 	}
 	if revealCursor {
 		m.ensureTextCursor()

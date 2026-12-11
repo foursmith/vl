@@ -80,11 +80,14 @@ func (d *diffState) initContextFolds(source string) {
 func (m *Model) toggleDiffFold(fold *diffFold, keyboard bool) tea.Cmd {
 	start := fold.start
 	opening := fold.lines == nil
-	top := m.viewport.YOffset()
+	top, segment, right, _ := m.diffScreenPosition(m.viewport.YOffset())
 	cursor, _ := m.review.Position()
 	cursorInFold := !opening && cursor < len(m.reviewRows) &&
 		m.reviewRows[cursor] >= start && m.reviewRows[cursor] < start+len(fold.lines)
 	if opening {
+		if top > start {
+			top += fold.Count - 1
+		}
 		fold.lines = make([]diff.Line, fold.Count)
 		for i := range fold.lines {
 			fold.lines[i] = diff.Line{
@@ -93,14 +96,16 @@ func (m *Model) toggleDiffFold(fold *diffFold, keyboard bool) tea.Cmd {
 			}
 		}
 	} else {
-		if top > start {
-			top = max(start, top-len(fold.lines)+1)
+		if top >= start+len(fold.lines) {
+			top -= len(fold.lines) - 1
+		} else if top >= start {
+			top, segment = start, 0
 		}
 		fold.lines = nil
 	}
 	m.diffLayout = diffLayoutKey{}
 	m.renderDiff()
-	m.viewport.SetYOffset(top)
+	m.viewport.SetYOffset(m.diffScreenPaneRow(top, right) + segment)
 	if keyboard && opening || cursorInFold {
 		index := sort.SearchInts(m.reviewRows, start)
 		m.review.SetPosition(min(index, len(m.reviewRows)-1), 0)
@@ -117,22 +122,25 @@ func (m *Model) diffFoldAt(x, y int) *diffFold {
 	if column < 0 || column >= width {
 		return nil
 	}
-	row := m.viewport.YOffset() + y - m.contentRow()
-	line := m.selectionLine(row, false)
-	if fold := m.expandedDiffFoldStart(line); fold != nil {
+	screen := m.viewport.YOffset() + y - m.contentRow()
+	row, segment := m.diffScreenPaneAt(screen, false)
+	if segment == 0 {
+		line := m.selectionLine(row, false)
+		if line != nil && line.Kind == diff.Fold {
+			return &m.contextFolds[line.Hunk]
+		}
 		_, leftWidth := m.diffPane(false)
 		if column == 0 && leftWidth >= m.diffGutter {
-			return fold
-		}
-		if m.diffLayout.split {
-			rightStart, rightWidth := m.diffPane(true)
-			if column == rightStart && rightWidth >= m.diffGutter {
-				return fold
-			}
+			return m.expandedDiffFoldStart(line)
 		}
 	}
-	if line != nil && line.Kind == diff.Fold {
-		return &m.contextFolds[line.Hunk]
+	if m.diffLayout.split {
+		rightStart, rightWidth := m.diffPane(true)
+		if column == rightStart && rightWidth >= m.diffGutter {
+			if row, segment := m.diffScreenPaneAt(screen, true); segment == 0 {
+				return m.expandedDiffFoldStart(m.selectionLine(row, true))
+			}
+		}
 	}
 	return nil
 }

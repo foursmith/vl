@@ -160,7 +160,7 @@ func TestDiffThemeGuttersSyntaxAndMissingLines(t *testing.T) {
 	for _, pair := range m.diffRows {
 		if pair.Right == nil || pair.Left == nil {
 			foundPlaceholder = true
-			if !strings.Contains(plain(m.diffRow(nil, 40, false, diffRange{})), "╱") {
+			if !strings.Contains(plain(m.diffRow(nil, 40, false, diffRange{}, nil)), "╱") {
 				t.Fatal("missing line is not hatched")
 			}
 		}
@@ -168,7 +168,7 @@ func TestDiffThemeGuttersSyntaxAndMissingLines(t *testing.T) {
 			if line == nil || line.Kind != diff.Added && line.Kind != diff.Deleted {
 				continue
 			}
-			rendered := m.diffRow(line, 40, line.Kind == diff.Added, diffRange{})
+			rendered := m.diffRow(line, 40, line.Kind == diff.Added, diffRange{}, nil)
 			if ansi.StringWidth(rendered) != 40 {
 				t.Fatal("diff row width changed")
 			}
@@ -209,7 +209,7 @@ func TestDiffThemeGuttersSyntaxAndMissingLines(t *testing.T) {
 		t.Fatalf("syntax=%v placeholder=%v gutter=%d", foundSyntax, foundPlaceholder, m.diffGutter)
 	}
 	for _, width := range []int{1, 4, 6, 20} {
-		if ansi.StringWidth(m.diffRow(&m.patch.Lines[3], width, false, diffRange{})) != width {
+		if ansi.StringWidth(m.diffRow(&m.patch.Lines[3], width, false, diffRange{}, nil)) != width {
 			t.Fatalf("narrow width %d overflowed", width)
 		}
 	}

@@ -38,6 +38,7 @@ func (m *Model) Preferences() config.Preferences {
 	return config.Preferences{
 		Language:   language,
 		Appearance: appearance,
+		Editor:     config.Editor{WordWrap: m.editorWordWrap},
 		Features: config.Features{
 			ChineseWordSegmentation: m.hanDictionary != nil,
 			AutoSwitchInputMethod:   m.autoSwitchInputMethod,
@@ -73,6 +74,7 @@ func (m *Model) SetPreferences(preferences config.Preferences) {
 		m.sidebar = false
 	}
 	m.SetSidebarLayout(appearance.Sidebar.Width, appearance.Sidebar.Side == "right")
+	m.setEditorWordWrap(preferences.Editor.WordWrap)
 	m.darkTheme = m.restoreThemeSlot(appearance.Theme.Dark, theme.DefaultDarkID)
 	m.lightTheme = m.restoreThemeSlot(appearance.Theme.Light, theme.DefaultLightID)
 	m.followAppearance()

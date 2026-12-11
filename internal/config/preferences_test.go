@@ -24,6 +24,7 @@ func TestPreferencesRoundTripAndInvalidFile(t *testing.T) {
 		t.Fatalf("missing preferences: %+v, %v", got, err)
 	}
 	want := Preferences{Vim: Vim{Enable: new(false), Leader: ","}, Appearance: Appearance{Theme: ThemePreferences{Dark: "dark_plus", Light: "light_plus"}, Sidebar: SidebarPreferences{Side: "right", Width: 52}},
+		Editor: Editor{WordWrap: true},
 		Features: Features{
 			ChineseWordSegmentation: true,
 			AutoSwitchInputMethod:   InputMethodSwitch{Enable: true, Cmd: []string{"im-select", "com.apple.keylayout.ABC"}},

@@ -85,12 +85,15 @@ type tab struct {
 	syntax           highlight.LanguageInfo
 	syntaxRecord     string
 	renderKey        editorRenderKey
-	renderedRows     map[int]editorRenderedRow
+	renderedRows     map[editorRowID]editorRenderedRow
 	guides           *editorGuides
 	lastBrackets     bracketSnapshot
 	markdown         markdownLayout
 	markdownImages   *markdownImageCache
 	topImageOffset   int
+	wrap             *editorWrapLayout
+	topWrapColumn    int
+	verticalGoal     editorVerticalGoal
 }
 type snapshotMsg struct {
 	seq      int
@@ -139,6 +142,7 @@ type Model struct {
 	pathCompletion                 *pathCompletion
 	vimRegister                    editor.VimRegisterValue
 	vimDisabled                    bool
+	editorWordWrap                 bool
 	flashRevision                  uint64
 	displayLanguage                i18n.Language
 	kittySupported, kittyProbeDone bool
@@ -600,7 +604,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			next = tea.Batch(next, cmd)
 		}
 		if m.editing() {
-			m.syncMarkdownImageRows(&m.tabs[m.activeTab])
+			m.syncEditorRows(&m.tabs[m.activeTab])
 		}
 		if cmd := m.flushRetiredImages(); cmd != nil {
 			next = tea.Batch(next, cmd)

@@ -58,6 +58,7 @@ var workbenchKeybindings = []workbenchShortcut{
 		return m.sidebar && m.section != search
 	}},
 	{context: workspaceOnly, command: commandDiffLayout},
+	{binding: binding("Alt+Z", "Toggle Word Wrap", "alt+z"), context: beforeInput, command: commandToggleWordWrap, when: (*Model).canToggleWordWrap},
 	{binding: binding("Ctrl+S", "Save", "ctrl+s"), context: fromSearchFields, command: commandSave},
 	{binding: binding("Ctrl+W", "Close Editor", "ctrl+w"), context: fromSearchFields, command: commandClose},
 	{binding: binding("Ctrl+Shift+W", "Close Other Editors", "ctrl+shift+w", "ctrl+shift+W"), context: beforeInput, command: commandCloseOthers},

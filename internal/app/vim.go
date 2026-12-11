@@ -22,6 +22,7 @@ func (m *Model) setVimDisabled(disabled bool) {
 	m.renderFrame = frameCache{}
 	for i := range m.tabs {
 		t := &m.tabs[i]
+		t.verticalGoal = editorVerticalGoal{}
 		d := t.doc
 		if d == nil && t.diff != nil {
 			d = t.diff.review
@@ -83,16 +84,26 @@ func (m *Model) vimRegisterPending() bool {
 }
 
 func (m *Model) vimKey(k string) (bool, tea.Cmd) {
-	v := &m.tabs[m.activeTab].vim
+	t := &m.tabs[m.activeTab]
+	v := &t.vim
 	d := m.editorDocument()
+	motion := m.wrappedScreenMotion()
+	if motion != nil && v.MoveScreenLine(d, k, motion) {
+		t.verticalGoal.cursor = d.Cursor
+		m.ensureTextCursor()
+		return true, nil
+	}
 	register := v.Register()
 	if register == editor.ClipboardRegister && !v.CommandPending() && (k == "p" || k == "P") {
 		return true, m.vimClipboardPut(d, k == "p", v.TakePutCount())
 	}
 	if !v.InsertMode && !v.CommandPending() && (k == "pgup" || k == "pgdown") {
-		rows := m.contentHeight()
-		if k == "pgup" {
-			rows = -rows
+		rows := pageDelta(k, m.contentHeight())
+		if motion != nil {
+			v.ScrollPage(d, rows, motion)
+			t.verticalGoal.cursor = d.Cursor
+			m.ensureTextCursor()
+			return true, nil
 		}
 		before, _ := d.Position()
 		v.MovePage(d, rows)
@@ -129,6 +140,10 @@ func (m *Model) vimKey(k string) (bool, tea.Cmd) {
 	}
 	if vertical {
 		m.moveAcrossFolds(before)
+	}
+	// A gj/gk prefix and numeric count keep the preceding screen column.
+	if k != "g" && (len(k) != 1 || k[0] < '0' || k[0] > '9') {
+		t.verticalGoal = editorVerticalGoal{}
 	}
 	m.ensureTextCursor()
 	if action := v.TakeFoldAction(); action != "" && m.editing() {

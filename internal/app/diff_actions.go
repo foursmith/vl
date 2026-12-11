@@ -15,6 +15,24 @@ type diffButtons struct {
 
 type diffButtonPosition struct{ x, y, width int }
 
+func (m *Model) diffHunkAtScreen(screen int) int {
+	i, _ := m.diffScreenAt(screen)
+	if i >= 0 && i < len(m.diffRowHunks) {
+		return m.diffRowHunks[i]
+	}
+	return -1
+}
+
+func (m *Model) changedDiffScreenRow(screen int) bool {
+	for _, right := range [2]bool{false, true} {
+		i, _ := m.diffScreenPaneAt(screen, right)
+		if line := m.selectionLine(i, right); line != nil && (line.Kind == diff.Added || line.Kind == diff.Deleted) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Model) hoveredDiffButtons() diffButtons {
 	x, y := m.hoverX, m.hoverY
 	if m.modal != "" || m.contextMenu != nil || m.busy || m.diffDrag != nil ||
@@ -24,8 +42,9 @@ func (m *Model) hoveredDiffButtons() diffButtons {
 		return diffButtons{}
 	}
 	top := m.viewport.YOffset()
-	i := top + y - m.contentRow()
-	if i >= len(m.diffRowHunks) || m.diffRowHunks[i] < 0 {
+	start := top + y - m.contentRow()
+	hunk := m.diffHunkAtScreen(start)
+	if hunk < 0 {
 		return diffButtons{}
 	}
 	canStage := m.partialStageReason(m.diffStaged, true) == ""
@@ -33,26 +52,19 @@ func (m *Model) hoveredDiffButtons() diffButtons {
 	if !canStage && !canDiscard {
 		return diffButtons{}
 	}
-	hunk := m.diffRowHunks[i]
-	for i > top && m.diffRowHunks[i-1] == hunk {
-		i--
+	bottom := min(top+m.contentHeight(), m.diffScreenCount())
+	for start > top && m.diffHunkAtScreen(start-1) == hunk {
+		start--
 	}
-	limit := min(top+m.contentHeight(), len(m.diffRowHunks))
-	start := i
-	end, firstEdit, lastEdit := start, -1, -1
-	for end < limit && m.diffRowHunks[end] == hunk {
-		pair := m.diffRows[end]
-		if pair.Left != nil && (pair.Left.Kind == diff.Added || pair.Left.Kind == diff.Deleted) ||
-			pair.Right != nil && pair.Right.Kind == diff.Added {
+	end := start
+	firstEdit, lastEdit := -1, -1
+	for ; end < bottom && m.diffHunkAtScreen(end) == hunk; end++ {
+		if m.changedDiffScreenRow(end) {
 			if firstEdit < 0 {
 				firstEdit = end
 			}
 			lastEdit = end
 		}
-		end++
-	}
-	if start == end {
-		return diffButtons{}
 	}
 	// Center the two rows over the visible changes in this hunk. Context
 	// provides room for the buttons when only one changed row is visible.

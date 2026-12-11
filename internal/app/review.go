@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/foursmith/vl/internal/diff"
 	"github.com/foursmith/vl/internal/editor"
 )
@@ -119,14 +118,15 @@ func (m *Model) centerTextCursor() {
 	if d == nil {
 		return
 	}
-	line, _ := d.Position()
+	line, column := d.Position()
 	if m.editing() {
 		t := &m.tabs[m.activeTab]
 		t.revealFold(line)
-		m.syncMarkdownImageRows(t)
-		t.setEditorDisplayTop(t.editorDisplayRow(line) - m.contentHeight()/2)
+		m.syncEditorRows(t)
+		row, _ := t.editorCaret(line, column)
+		t.setEditorDisplayTop(row - m.contentHeight()/2)
 	} else if len(m.reviewRows) > 0 {
-		row := m.reviewRows[min(line, len(m.reviewRows)-1)]
+		row, _ := m.reviewCaret(line, column)
 		m.viewport.SetYOffset(row - m.contentHeight()/2)
 	}
 	m.ensureTextCursor()
@@ -141,26 +141,27 @@ func (m *Model) ensureTextCursor() {
 		return
 	}
 	d := m.review
-	line, _ := d.Position()
-	row := m.reviewRows[min(line, len(m.reviewRows)-1)]
+	line, column := d.Position()
+	logical := m.reviewRows[min(line, len(m.reviewRows)-1)]
+	row, cell := m.diffCaret(logical, column, m.diffLayout.split)
 	if row < m.viewport.YOffset() {
 		m.viewport.SetYOffset(row)
 	}
 	if row >= m.viewport.YOffset()+m.contentHeight() {
 		m.viewport.SetYOffset(row - m.contentHeight() + 1)
 	}
-	visual := ansi.StringWidth(expandTabs(d.Text[d.ByteOffset(d.LineOffset(line)):d.ByteOffset(d.Cursor)]))
-	_, width := m.diffPane(m.diffLayout.split)
-	width = max(1, width-m.diffGutter)
-	if visual < m.diffLeft {
-		m.diffLeft = visual
+	if !m.diffWrapping() {
+		_, width := m.diffPane(m.diffLayout.split)
+		width = max(1, width-m.diffGutter)
+		if cell < 0 {
+			m.diffLeft += cell
+		} else if cell >= width {
+			m.diffLeft += cell - width + 1
+		}
+		m.clampDiffHorizontal()
 	}
-	if visual >= m.diffLeft+width {
-		m.diffLeft = visual - width + 1
-	}
-	m.clampDiffHorizontal()
-	if row < len(m.diffRowHunks) && m.diffRowHunks[row] >= 0 {
-		m.diffHunk = m.diffRowHunks[row]
+	if logical < len(m.diffRowHunks) && m.diffRowHunks[logical] >= 0 {
+		m.diffHunk = m.diffRowHunks[logical]
 	}
 	m.syncReviewSelection()
 	m.ensureTabVisible()
@@ -170,13 +171,12 @@ func (m *Model) reviewCursor() *tea.Cursor {
 	if m.review == nil || len(m.reviewRows) == 0 || m.sidebar || m.fileFindFocused() || m.modal != "" || m.contextMenu != nil {
 		return nil
 	}
-	d := m.review
-	line, _ := d.Position()
-	y := m.reviewRows[min(line, len(m.reviewRows)-1)] - m.viewport.YOffset()
-	start, end := d.ByteOffset(d.LineOffset(line)), d.ByteOffset(d.Cursor)
+	line, column := m.review.Position()
+	row, cell := m.reviewCaret(line, column)
+	y := row - m.viewport.YOffset()
 	pane, width := m.diffPane(m.diffLayout.split)
 	left := m.mainX() + pane
-	x := left + m.diffGutter + ansi.StringWidth(expandTabs(d.Text[start:end])) - m.diffLeft
+	x := left + m.diffGutter + cell
 	if y < 0 || y >= m.contentHeight() || x < left+m.diffGutter || x >= left+width || m.fileFindAt(x, m.contentRow()+y) {
 		return nil
 	}
@@ -185,6 +185,57 @@ func (m *Model) reviewCursor() *tea.Cursor {
 		shape = tea.CursorBar
 	}
 	return &tea.Cursor{Position: tea.Position{X: x, Y: m.contentRow() + y}, Shape: shape, Color: lipgloss.Color(m.colors.Foreground)}
+}
+
+func (m *Model) reviewCaret(line, column int) (row, cell int) {
+	return m.diffCaret(m.reviewRows[min(line, len(m.reviewRows)-1)], column, m.diffLayout.split)
+}
+
+func (m *Model) reviewScreenMotionOrigin(line, column int) (row, cell int) {
+	row, cell = m.reviewCaret(line, column)
+	t := &m.tabs[m.activeTab]
+	if goal := t.verticalGoal; goal.diffLayout == m.diffScreenLayout && goal.cursor == m.review.Cursor {
+		cell = goal.cell
+	}
+	t.verticalGoal = editorVerticalGoal{diffLayout: m.diffScreenLayout, cell: cell}
+	return row, cell
+}
+
+func (m *Model) wrappedReviewMotion(delta int) (line, column int) {
+	line, column = m.review.Position()
+	row, cell := m.reviewScreenMotionOrigin(line, column)
+	first, last := m.reviewScreenBounds()
+	target := min(max(first, row+delta), last)
+	if target == row {
+		return line, column
+	}
+	line, subrow := m.reviewScreenTarget(target, delta)
+	return line, m.diffColumnAt(m.reviewRows[line], subrow, cell, m.diffLayout.split)
+}
+
+func (m *Model) reviewScreenBounds() (first, last int) {
+	right := m.diffLayout.split
+	lastLogical := m.reviewRows[len(m.reviewRows)-1]
+	return m.diffScreenPaneRow(m.reviewRows[0], right), m.diffScreenPaneRow(lastLogical, right) + m.diffRowSegments(lastLogical, right) - 1
+}
+
+// Move past headers, folds, and filler rows in the keyboard's review pane.
+func (m *Model) reviewScreenTarget(screen, delta int) (line, subrow int) {
+	right := m.diffLayout.split
+	logical, subrow := m.diffNearestPaneAt(screen, right, delta >= 0)
+	if logical < 0 && delta >= 0 {
+		// A forward miss is beyond the pane's last row.
+		logical = len(m.diffRows)
+	}
+	line = sort.SearchInts(m.reviewRows, logical)
+	if line < len(m.reviewRows) && m.reviewRows[line] == logical {
+		return line, subrow
+	}
+	if line > 0 && (delta < 0 || line == len(m.reviewRows)) {
+		line--
+		return line, m.diffRowSegments(m.reviewRows[line], right) - 1
+	}
+	return line, 0
 }
 
 func (d *diffState) reviewHunkStartLine() int {
@@ -218,7 +269,7 @@ func (m *Model) reviewToRow(row int) {
 func (m *Model) textViewport() (top, left, width, gutter int) {
 	if m.editing() {
 		t := &m.tabs[m.activeTab]
-		return t.editorDisplayTop(), t.left, m.mainWidth(), 7
+		return t.editorDisplayTop(), t.left, m.editorWidth(), editorGutterWidth
 	}
 	_, width = m.diffPane(m.diffLayout.split)
 	return m.viewport.YOffset(), m.diffLeft, width, m.diffGutter
@@ -228,9 +279,13 @@ func (m *Model) textRowAt(y int) int {
 	if m.editing() {
 		return m.editorRowAt(y, false)
 	}
-	row := m.viewport.YOffset() + y
-	i := sort.SearchInts(m.reviewRows, row)
-	if i < len(m.reviewRows) && m.reviewRows[i] == row {
+	logical, _ := m.diffScreenPaneAt(m.viewport.YOffset()+y, m.diffLayout.split)
+	return m.reviewLineAtDiffRow(logical)
+}
+
+func (m *Model) reviewLineAtDiffRow(logical int) int {
+	i := sort.SearchInts(m.reviewRows, logical)
+	if i < len(m.reviewRows) && m.reviewRows[i] == logical {
 		return i
 	}
 	return -1

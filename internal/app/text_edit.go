@@ -186,9 +186,32 @@ func editBufferKey(buffer *editor.Buffer, key string, dictionary func() *editor.
 }
 
 func (m *Model) editDocument(d *editor.Document, msg tea.KeyPressMsg, k string, updatePath bool) tea.Cmd {
-	vim := &m.tabs[m.activeTab].vim
+	t := &m.tabs[m.activeTab]
+	vim := &t.vim
 	if vim.InsertMode {
 		d.BeginEditGroup()
+	}
+	movedByScreenRow := false
+	moveVertically := func(direction string, rows int, extend bool) {
+		motion := m.wrappedScreenMotion()
+		if motion == nil {
+			for range rows {
+				d.Move(direction, extend)
+			}
+			return
+		}
+		if direction == upArrow {
+			rows = -rows
+		}
+		anchor := d.Anchor
+		if anchor < 0 {
+			anchor = d.Cursor
+		}
+		d.SetPosition(motion(rows))
+		if extend {
+			d.Anchor = anchor
+		}
+		movedByScreenRow = true
 	}
 	switch {
 	case m.vimDisabled && matchesShortcut(k, dismissKey):
@@ -203,17 +226,17 @@ func (m *Model) editDocument(d *editor.Document, msg tea.KeyPressMsg, k string, 
 	case k == "shift+tab":
 		d.Outdent()
 	case k == "pgup", k == "pgdown":
-		dir := "up"
+		direction := upArrow
 		if k == "pgdown" {
-			dir = "down"
+			direction = downArrow
 		}
-		for i := 0; i < m.contentHeight(); i++ {
-			d.Move(dir, false)
-		}
+		moveVertically(direction, m.contentHeight(), false)
 	default:
 		base := strings.ReplaceAll(k, "shift+", "")
 		switch base {
-		case "up", "down", "ctrl+home", "ctrl+end":
+		case upArrow, downArrow:
+			moveVertically(base, 1, base != k)
+		case "ctrl+home", "ctrl+end":
 			d.Move(base, base != k)
 		default:
 			if msg.Text != "" {
@@ -223,6 +246,11 @@ func (m *Model) editDocument(d *editor.Document, msg tea.KeyPressMsg, k string, 
 	}
 	if vim.VisualMode {
 		vim.SyncVisual(d)
+	}
+	if movedByScreenRow {
+		t.verticalGoal.cursor = d.Cursor
+	} else {
+		t.verticalGoal = editorVerticalGoal{}
 	}
 	m.ensureTextCursor()
 	if updatePath {

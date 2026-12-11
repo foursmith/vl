@@ -148,46 +148,10 @@ func (m *Model) rebuildFlash() {
 	f := m.flash
 	f.targets = nil
 	if f.query != "" {
-		d := f.doc
-		seen := map[int]bool{}
-		var tableRows map[int]tablePadding
-		if m.editing() {
-			tableRows = m.tabs[m.activeTab].tableRows()
-		}
-		_, _, _, gutter := m.textViewport()
-		for y := 0; y < m.contentHeight(); y++ {
-			row := m.textRowAt(y)
-			if row < 0 || row >= len(d.Lines()) || seen[row] {
-				continue
-			}
-			seen[row] = true
-			text := d.Lines()[row]
-			type boundary struct{ bytes, runes, cells int }
-			var boundaries []boundary
-			iter := graphemes.FromString(text)
-			runes, cells := 0, 0
-			for iter.Next() {
-				cells += tableRows[row][iter.Start()]
-				boundaries = append(boundaries, boundary{iter.Start(), runes, cells})
-				runes += utf8.RuneCountInString(iter.Value())
-				cells += ansi.StringWidth(displayCluster(iter.Value(), cells))
-			}
-			boundaries = append(boundaries, boundary{len(text), runes, cells})
-			for _, start := range boundaries[:len(boundaries)-1] {
-				if start.cells < f.left || start.cells >= f.left+max(1, f.width-gutter) || !strings.HasPrefix(text[start.bytes:], f.query) {
-					continue
-				}
-				endByte := start.bytes + len(f.query)
-				j := sort.Search(len(boundaries), func(n int) bool { return boundaries[n].bytes >= endByte })
-				if j >= len(boundaries) || boundaries[j].bytes != endByte || boundaries[j].cells-tableRows[row][endByte] > f.left+max(1, f.width-gutter) {
-					continue
-				}
-				target := flashTarget{offset: d.LineOffset(row) + start.runes, end: d.LineOffset(row) + boundaries[j].runes}
-				if j+1 < len(boundaries) {
-					target.next = text[boundaries[j].bytes:boundaries[j+1].bytes]
-				}
-				f.targets = append(f.targets, target)
-			}
+		if m.wrappedScreenMotion() != nil {
+			m.collectWrappedFlash(f)
+		} else {
+			m.collectUnwrappedFlash(f)
 		}
 	}
 	sort.SliceStable(f.targets, func(i, j int) bool {
@@ -200,6 +164,125 @@ func (m *Model) rebuildFlash() {
 	m.labelFlash()
 	m.flashRevision++
 }
+
+func (m *Model) collectUnwrappedFlash(f *flashState) {
+	d := f.doc
+	seen := map[int]bool{}
+	var tableRows map[int]tablePadding
+	if m.editing() {
+		tableRows = m.tabs[m.activeTab].tableRows()
+	}
+	_, _, _, gutter := m.textViewport()
+	right := f.left + max(1, f.width-gutter)
+	for y := 0; y < m.contentHeight(); y++ {
+		row := m.textRowAt(y)
+		if row < 0 || row >= len(d.Lines()) || seen[row] {
+			continue
+		}
+		seen[row] = true
+		text := d.Lines()[row]
+		type boundary struct{ bytes, runes, cells int }
+		var boundaries []boundary
+		iter := graphemes.FromString(text)
+		runes, cells := 0, 0
+		for iter.Next() {
+			cells += tableRows[row][iter.Start()]
+			boundaries = append(boundaries, boundary{iter.Start(), runes, cells})
+			runes += utf8.RuneCountInString(iter.Value())
+			cells += ansi.StringWidth(displayCluster(iter.Value(), cells))
+		}
+		boundaries = append(boundaries, boundary{len(text), runes, cells})
+		for _, start := range boundaries[:len(boundaries)-1] {
+			if start.cells < f.left || start.cells >= right || !strings.HasPrefix(text[start.bytes:], f.query) {
+				continue
+			}
+			endByte := start.bytes + len(f.query)
+			j := sort.Search(len(boundaries), func(n int) bool { return boundaries[n].bytes >= endByte })
+			if j >= len(boundaries) || boundaries[j].bytes != endByte || boundaries[j].cells-tableRows[row][endByte] > right {
+				continue
+			}
+			target := flashTarget{offset: d.LineOffset(row) + start.runes, end: d.LineOffset(row) + boundaries[j].runes}
+			if j+1 < len(boundaries) {
+				target.next = text[boundaries[j].bytes:boundaries[j+1].bytes]
+			}
+			f.targets = append(f.targets, target)
+		}
+	}
+}
+
+func (m *Model) collectWrappedFlash(f *flashState) {
+	type visibleText struct{ line, start, end, column int }
+	var visible visibleText
+	lines := f.doc.Lines()
+	t := &m.tabs[m.activeTab]
+	top, _, width, gutter := m.textViewport()
+	width = max(1, width-gutter)
+	editing := m.editing()
+	var sticky []int
+	if editing {
+		sticky = m.editorStickyRows()
+	}
+	queryRunes := utf8.RuneCountInString(f.query)
+	collect := func() {
+		if visible.start == visible.end {
+			return
+		}
+		source := lines[visible.line]
+		column := f.doc.LineOffset(visible.line) + visible.column
+		iter := graphemes.FromString(source[visible.start:visible.end])
+		for iter.Next() {
+			byteAt := visible.start + iter.Start()
+			if visible.end-byteAt >= len(f.query) && strings.HasPrefix(source[byteAt:], f.query) {
+				end := graphemes.FromString(source[byteAt:])
+				for end.Next() && end.End() <= len(f.query) {
+					if end.End() == len(f.query) {
+						target := flashTarget{offset: column, end: column + queryRunes}
+						if end.Next() {
+							target.next = end.Value()
+						}
+						f.targets = append(f.targets, target)
+						break
+					}
+				}
+			}
+			column += utf8.RuneCountInString(iter.Value())
+		}
+	}
+	for y := range m.contentHeight() {
+		var line int
+		var segment *editorWrapSegment
+		if editing {
+			row, image, index, _ := t.editorViewportRow(top, y, sticky)
+			if image != nil || row >= len(lines) {
+				continue
+			}
+			line, segment = row, t.editorSegmentAt(row, index)
+		} else {
+			var logical int
+			logical, _, segment = m.diffPanePosition(top+y, m.diffLayout.split, 0)
+			line = m.reviewLineAtDiffRow(logical)
+			if line < 0 {
+				continue
+			}
+		}
+		part := visibleText{line: line, end: len(lines[line])}
+		if segment != nil {
+			if segment.cellEnd-segment.left > width {
+				continue
+			}
+			part.start, part.end, part.column = segment.byteStart, segment.byteEnd, segment.columnStart
+		}
+		// A match can cross a soft break only if both sides are painted.
+		if visible.line == part.line && visible.end == part.start {
+			visible.end = part.end
+			continue
+		}
+		collect()
+		visible = part
+	}
+	collect()
+}
+
 func absOffset(n int) int {
 	if n < 0 {
 		return -n

@@ -2,9 +2,11 @@
 
 The workbench colors are adapted from VS Code Dark Modern and Light Modern. The terminal icon catalog adapts common file associations and colors from Material Icon Theme, using Nerd Font glyph equivalents rather than distributing its SVG artwork.
 
-## VS Code Dark Modern and Light Modern
+## VS Code themes and diff alignment
 
 Source: https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/dark_modern.json
+
+The diff review uses VS Code's layout and diff heuristics for range alignment, ambiguous blank lines, and character matches. [Range alignment](https://github.com/microsoft/vscode/blob/main/src/vs/editor/browser/widget/diffEditor/components/diffEditorViewZones/diffEditorViewZones.ts) · [Diff heuristics](https://github.com/microsoft/vscode/tree/main/src/vs/editor/common/diff/defaultLinesDiffComputer)
 
 ```text
 MIT License

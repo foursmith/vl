@@ -79,6 +79,7 @@ func (r *minimapRaster) fits(doc *editor.Document, key minimapRasterKey) bool {
 	projection := key.projection
 	return r != nil && r.document == doc && r.key.minimapRasterStyle == key.minimapRasterStyle &&
 		r.key.projection.layout.height == projection.layout.height &&
+		r.key.projection.wrapWidth == projection.wrapWidth &&
 		(r.key.projection.text != projection.text || r.key.projection.minimapGeometry == projection.minimapGeometry)
 }
 

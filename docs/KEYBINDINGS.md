@@ -101,6 +101,7 @@ Use the context menu or command palette to switch branches, sync, publish, or ma
 | --- | --- |
 | `[` / `]` | Jump to the previous / next hunk. |
 | `Enter` | Expand or collapse nearby unchanged context. |
+| `Alt+Z` | Toggle word wrap in either layout. |
 | `s` | Stage or unstage selected changed lines, or the current hunk when there is no selection. |
 | `S` | Stage or unstage the whole file. |
 | `d` | Confirm discarding selected changed lines or the current hunk. |
@@ -126,6 +127,8 @@ These shortcuts apply to the focused text editor or input in any Vim mode. Text 
 | `Ctrl+Backspace` / `Ctrl+Delete` | Delete to the start / end of the line. |
 
 In Insert mode or with Vim disabled, `Home` / `End` go to the start / end of the line, and `Ctrl+←` / `Ctrl+→` move by word. In the editor, `Ctrl+Home` / `Ctrl+End` go to the start / end of the file, and the same paging keys work as in lists. Hold `Shift` while moving to extend the selection. Drag to select text, double-click to select a word, or triple-click to select a line.
+
+Press `Alt+Z` or run **Editor: Toggle Word Wrap**. With wrap on, `↑` / `↓` move by screen row in Insert mode or with Vim disabled. In Vim Normal and Visual modes, use `gj` / `gk` to move by screen row.
 
 Use **Toggle Vim Mode** in the command palette to enable or disable Vim. See the [Vim guide](VIM.md) for more commands.
 
@@ -178,6 +181,7 @@ Run **Preferences: Open Keyboard Shortcuts File** from the command palette to ed
   {"command": "editor.closeTab", "keys": "Ctrl+W"},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
   {"command": "file.save", "keys": "Ctrl+S"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},

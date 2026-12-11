@@ -64,7 +64,7 @@ func TestDiffExpandsOmittedContextWithoutChangingPatch(t *testing.T) {
 		}
 	}
 	last := m.diffRows[len(m.diffRows)-1]
-	foldRow := m.diffView()[len(m.diffRows)-1]
+	foldRow := m.diffView()[m.diffScreenPaneRow(len(m.diffRows)-1, false)-m.viewport.YOffset()]
 	if last.Hunk != -1 || last.Left == nil || last.Left.Kind != diff.Fold ||
 		strings.Count(plain(foldRow), m.tr("%d hidden lines", 8)) != 1 {
 		t.Fatal("expected a single trailing hidden line count")
@@ -94,7 +94,8 @@ func TestDiffExpandsOmittedContextWithoutChangingPatch(t *testing.T) {
 		if row < 0 {
 			t.Fatalf("fold %d is missing", index)
 		}
-		_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: m.contentRow() + row - m.viewport.YOffset(), Button: tea.MouseLeft})
+		y := m.contentRow() + m.diffScreenPaneRow(row, false) - m.viewport.YOffset()
+		_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 		drain(t, m, cmd)
 	}
 	clickFold(1)
@@ -110,7 +111,7 @@ func TestDiffExpandsOmittedContextWithoutChangingPatch(t *testing.T) {
 		}) {
 			t.Fatal("expanded fold retained its hidden line count")
 		}
-		row := fold.start - m.viewport.YOffset()
+		row := m.diffScreenPaneRow(fold.start, right) - m.viewport.YOffset()
 		lines := m.diffView()
 		icon := m.symbol(symbolFold)
 		expected := 1

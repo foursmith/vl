@@ -100,37 +100,44 @@ func (m *Model) editorStickyRows() []int {
 	if len(t.scopes) == 0 {
 		return nil
 	}
-	last := t.visibleRow(len(t.doc.Lines()) - 1)
+	rowOf := t.visibleRow
+	var last int
+	if t.wrap != nil {
+		rowOf = t.editorDisplayRow
+		top, last = t.editorDisplayTop(), t.editorLastTextRow()
+	} else {
+		last = rowOf(len(t.doc.Lines()) - 1)
+	}
 	// Leave the last line visible when it has scrolled into the sticky area.
 	limit := min(stickyLimit(m.contentHeight()), max(0, last-top))
-	if len(t.folds) == 0 {
-		return stickyRows(t.scopes, top, limit)
+	if t.wrap == nil && len(t.folds) == 0 {
+		return stickyRows(t.scopes, top, limit, nil)
 	}
-	var scopes []codeScope
-	for _, scope := range t.scopes {
-		start, end := t.visibleRow(scope.start), t.visibleRow(scope.end)
-		if t.sourceRow(start) == scope.start && end > start {
-			scopes = append(scopes, codeScope{start, end})
+	return stickyRows(t.scopes, top, limit, func(scope codeScope) codeScope {
+		start := rowOf(scope.start)
+		if t.sourceRow(t.visibleRow(scope.start)) != scope.start {
+			// A folded-away header has no visible region.
+			return codeScope{start, start}
 		}
-	}
-	rows := stickyRows(scopes, top, limit)
-	for i := range rows {
-		rows[i] = t.sourceRow(rows[i])
-	}
-	return rows
+		return codeScope{start, rowOf(scope.end)}
+	})
 }
 
-func stickyRows(scopes []codeScope, top, limit int) []int {
+func stickyRows(scopes []codeScope, top, limit int, project func(codeScope) codeScope) []int {
 	var rows []int
 	for _, scope := range scopes {
 		if len(rows) == limit {
 			break
 		}
+		display := scope
+		if project != nil {
+			display = project(scope)
+		}
 		first := top + len(rows)
-		if scope.start >= first {
+		if display.start >= first {
 			break
 		}
-		if scope.end > first && (len(rows) == 0 || rows[len(rows)-1] != scope.start) {
+		if display.end > first && (len(rows) == 0 || rows[len(rows)-1] != scope.start) {
 			rows = append(rows, scope.start)
 		}
 	}
@@ -138,16 +145,17 @@ func stickyRows(scopes []codeScope, top, limit int) []int {
 }
 
 func (m *Model) editorRowAt(y int, includeImageRows bool) int {
-	sticky := m.editorStickyRows()
-	if y >= 0 && y < len(sticky) {
-		return sticky[y]
-	}
-	t := &m.tabs[m.activeTab]
-	line, image, _ := t.editorDisplayAt(t.editorDisplayTop() + y)
+	line, image, _ := m.editorScreenAt(y)
 	if image != nil && !includeImageRows {
 		return -1
 	}
 	return line
+}
+
+func (m *Model) editorScreenAt(y int) (int, *markdownImageBlock, int) {
+	t := &m.tabs[m.activeTab]
+	line, image, offset, _ := t.editorViewportRow(t.editorDisplayTop(), y, m.editorStickyRows())
+	return line, image, offset
 }
 
 func (m *Model) sidebarStickyRows() []int {
@@ -183,7 +191,7 @@ func (m *Model) sidebarStickyRows() []int {
 			}
 		}
 	}
-	return stickyRows(m.stickyTree, m.sideTop, stickyLimit(m.treeList().height))
+	return stickyRows(m.stickyTree, m.sideTop, stickyLimit(m.treeList().height), nil)
 }
 
 func (m *Model) sidebarRowAt(y int) int {
@@ -203,9 +211,16 @@ func (m *Model) sidebarRowAt(y int) int {
 	return index
 }
 
-func (m *Model) revealEditorRow(line int) {
+func (m *Model) revealEditorRow(line, cursorRow int) {
 	sticky := m.editorStickyRows()
 	t := &m.tabs[m.activeTab]
+	if t.wrap != nil {
+		if cursorRow < t.editorDisplayTop()+len(sticky) &&
+			(cursorRow != t.editorDisplayRow(line) || !slices.Contains(sticky, line)) {
+			t.setEditorDisplayTop(cursorRow - stickyLimit(m.contentHeight()))
+		}
+		return
+	}
 	if line >= t.top && t.visibleRow(line) < t.visibleRow(t.top)+len(sticky) && !slices.Contains(sticky, line) {
 		t.top = t.sourceRow(max(0, t.visibleRow(line)-stickyLimit(m.contentHeight())))
 	}

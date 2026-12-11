@@ -60,7 +60,7 @@ func TestDiffMouseSelectionCopyAndPainting(t *testing.T) {
 					line = pair.Right
 				}
 				if line != nil && line.Kind == diff.Added {
-					first = i
+					first = m.diffScreenPaneRow(i, split) - m.viewport.YOffset()
 					break
 				}
 			}
@@ -121,10 +121,10 @@ func TestDiffSelectionSkipsMissingRowsAndStaysOnSide(t *testing.T) {
 	first, last := 0, 0
 	for i, p := range m.diffRows {
 		if p.Left != nil && p.Left.Kind == diff.Deleted {
-			first = i
+			first = m.diffScreenPaneRow(i, false) - m.viewport.YOffset()
 		}
 		if p.Left != nil && p.Left.Kind == diff.Context {
-			last = i
+			last = m.diffScreenPaneRow(i, false) - m.viewport.YOffset()
 			break
 		}
 	}

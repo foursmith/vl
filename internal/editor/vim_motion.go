@@ -167,13 +167,27 @@ func (v *Vim) MovePage(d *Document, rows int) {
 	v.syncCursor(d)
 }
 
-// ScrollPage lets the view map screen rows through folds and diff headers.
-func (v *Vim) ScrollPage(d *Document, rows int, target func(line, delta int) int) {
+// MoveScreenLine resolves gj/gk using the editor's display coordinates.
+func (v *Vim) MoveScreenLine(d *Document, key string, target func(delta int) (line, column int)) bool {
+	if v.pending != "g" || (key != "j" && key != "k") {
+		return false
+	}
+	rows := v.pendingCount()
+	if key == "k" {
+		rows = -rows
+	}
+	v.CancelPending()
+	d.SetPosition(target(rows))
+	v.syncCursor(d)
+	return true
+}
+
+// ScrollPage lets the view map screen rows through wraps, folds and diff headers.
+func (v *Vim) ScrollPage(d *Document, rows int, target func(delta int) (line, column int)) {
 	if !v.CommandPending() {
 		rows *= max(1, v.count)
 	}
 	v.CancelPending()
-	line, col := d.Position()
-	d.SetPosition(target(line, rows), col)
+	d.SetPosition(target(rows))
 	v.syncCursor(d)
 }

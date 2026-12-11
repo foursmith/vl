@@ -106,6 +106,60 @@ func TestOpenConfigurationFromStandalonePalette(t *testing.T) {
 	}
 }
 
+func TestEditorModeWordWrapPreference(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.txt")
+	const source = "Long text with spaces that wraps across multiple rows.\n"
+	if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewEditor(t.Context(), file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	path := filepath.Join(dir, "vl.config.json")
+	store := config.NewPreferencesStore(path)
+	store.SetBaseline(m.Preferences())
+	m.SetPreferencesStore(store)
+	if m.Preferences().Editor.WordWrap {
+		t.Fatal("word wrap was enabled by default")
+	}
+
+	press(m, "ctrl+p")
+	m.input.SetValue(">toggle word wrap")
+	actions := m.filteredActions()
+	if len(actions) != 1 || actions[0].id != string(commandToggleWordWrap) || actions[0].key != "Alt+Z" || actions[0].disabled != "" {
+		t.Fatalf("unexpected word wrap actions: %v", actions)
+	}
+	drain(t, m, press(m, "enter"))
+	saved, err := config.LoadPreferences(path)
+	if err != nil || !saved.Editor.WordWrap || !m.Preferences().Editor.WordWrap {
+		t.Fatalf("palette did not enable and save word wrap: %+v, %v", saved.Editor, err)
+	}
+
+	reopened, err := NewEditor(t.Context(), file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	reopened.SetPreferences(saved)
+	if !reopened.Preferences().Editor.WordWrap {
+		t.Fatal("reopened editor did not restore word wrap")
+	}
+
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'z', Mod: tea.ModAlt})
+	drain(t, m, cmd)
+	saved, err = config.LoadPreferences(path)
+	if err != nil || saved.Editor.WordWrap || m.Preferences().Editor.WordWrap {
+		t.Fatalf("shortcut did not disable and save word wrap: %+v, %v", saved.Editor, err)
+	}
+	if m.document().Dirty() || m.document().Text != source {
+		t.Fatal("toggling word wrap edited the file")
+	}
+}
+
 func TestEditorModeGoToFileListsCurrentDirectory(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0700); err != nil {

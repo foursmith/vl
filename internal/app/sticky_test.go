@@ -22,7 +22,7 @@ func TestStickyCodeScopesIgnoreCommentsAndStrings(t *testing.T) {
 	}{
 		{0, nil}, {1, nil}, {6, []int{1, 5}}, {8, []int{1}}, {9, nil}, {11, []int{10}},
 	} {
-		if got := stickyRows(scopes, tc.top, 5); !slices.Equal(got, tc.want) {
+		if got := stickyRows(scopes, tc.top, 5, nil); !slices.Equal(got, tc.want) {
 			t.Fatalf("top %d: got %v want %v; scopes %v", tc.top, got, tc.want, scopes)
 		}
 	}
@@ -33,10 +33,10 @@ func TestStickyCodeScopesIgnoreCommentsAndStrings(t *testing.T) {
 
 func TestStickyPythonScopeEndsAtDedent(t *testing.T) {
 	scopes := codeScopes("test.py", "class C:\n def method(self):\n  if ready:\n   work()\n   more()\n\ndef next():\n pass\n")
-	if got := stickyRows(scopes, 3, 5); !slices.Equal(got, []int{0, 1, 2}) {
+	if got := stickyRows(scopes, 3, 5, nil); !slices.Equal(got, []int{0, 1, 2}) {
 		t.Fatal(got)
 	}
-	if got := stickyRows(scopes, 6, 5); len(got) != 0 {
+	if got := stickyRows(scopes, 6, 5, nil); len(got) != 0 {
 		t.Fatal("previous scope survived dedent", got)
 	}
 }
@@ -79,6 +79,38 @@ func TestStickyEditorPaintingHitTestingAndInvalidation(t *testing.T) {
 	d.Edit(strings.Repeat("plain\n", 40))
 	if got := m.editorStickyRows(); len(got) != 0 {
 		t.Fatal("stale scope after edit", got)
+	}
+}
+
+func TestStickyHeaderKeepsWrappedCaretReachable(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	t.Cleanup(m.Close)
+	m.openFile("file0.go")
+	m.SetTerminalSize(82, 15)
+	d := m.document()
+	d.Edit("func " + strings.Repeat("a", 3*m.editorWidth()) + "() {\n" + strings.Repeat(" work()\n", 10) + "}\n")
+	d.SetPosition(0, 0)
+	m.setEditorWordWrap(true)
+	current := &m.tabs[m.activeTab]
+	continuation := current.editorSegmentAt(0, 1)
+	if continuation == nil {
+		t.Fatal("fixture did not wrap the function declaration")
+	}
+	current.setEditorDisplayTop(1)
+	if rows := m.editorStickyRows(); !slices.Equal(rows, []int{0}) {
+		t.Fatalf("unexpected sticky rows while scrolling a declaration: %v", rows)
+	}
+	if line, _, segment := m.editorScreenAt(0); line != 0 || segment != 0 {
+		t.Fatalf("pinned row mapped to line %d segment %d", line, segment)
+	}
+	d.SetPosition(0, continuation.columnStart)
+	m.ensureEditor()
+	cursor := m.editorCursor()
+	if cursor == nil {
+		t.Fatal("pinned opening row hid the caret on its continuation")
+	}
+	if line, _, segment := m.editorScreenAt(cursor.Position.Y - m.contentRow()); line != 0 || segment != 1 {
+		t.Fatalf("caret displayed at line %d segment %d", line, segment)
 	}
 }
 

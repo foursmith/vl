@@ -370,8 +370,11 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 					actions = append(actions, m.textEditorActions()...)
 					actions = append(actions, m.commandAction(commandSave, "Save", "", ""), m.commandAction(commandFind, "Find…", "", ""))
 				} else if m.diffOpen {
-					if index := m.viewport.YOffset() + y - m.contentRow(); y >= m.contentRow() && index < len(m.diffRowHunks) {
-						m.diffHunk = m.diffRowHunks[index]
+					if y >= m.contentRow() {
+						screen := m.viewport.YOffset() + y - m.contentRow()
+						if screen < m.diffScreenCount() {
+							m.diffHunk = m.diffHunkAtScreen(screen)
+						}
 					}
 					actions = append(actions, m.reviewActions()...)
 					actions = append(actions, m.textEditorActions()...)

@@ -180,6 +180,35 @@ func TestFlashOnlyVisibleContentAndInvalidation(t *testing.T) {
 		t.Fatal("scroll retained stale labels")
 	}
 }
+
+func TestFlashMatchesAcrossVisibleSoftWrapOnly(t *testing.T) {
+	m := flashModel(t, "")
+	m.SetTerminalSize(40, 12)
+	width := m.editorWidth() - editorGutterWidth
+	d := m.document()
+	d.Edit(strings.Repeat("x", width-1) + "A中" + strings.Repeat("x", width*15) + "hidden")
+	m.setEditorWordWrap(true)
+	current := &m.tabs[m.activeTab]
+	d.SetPosition(0, 0)
+	m.ensureEditor()
+	flashQuery(m, "A中")
+	if targets := m.flash.targets; len(targets) != 1 || targets[0].offset != width-1 || targets[0].end != width+1 {
+		t.Fatalf("cross-wrap Flash targets = %+v", targets)
+	}
+	press(m, "esc")
+	flashQuery(m, "hidden")
+	if len(m.flash.targets) != 0 {
+		t.Fatal("Flash matched an invisible continuation of the same source line")
+	}
+	press(m, "esc")
+	d.SetPosition(0, width)
+	current.setEditorDisplayTop(1)
+	flashQuery(m, "A中")
+	if len(m.flash.targets) != 0 {
+		t.Fatal("Flash matched across the top edge of the viewport")
+	}
+}
+
 func positionAtDoc(d *editor.Document, offset int) (int, int) {
 	old := d.Cursor
 	d.Cursor = offset

@@ -220,6 +220,6 @@ func (t *tab) editorColumn(line, col int) int {
 		return col
 	}
 	start := t.doc.ByteOffset(t.doc.LineOffset(line))
-	end := t.doc.ByteOffset(t.doc.Cursor)
+	end := t.doc.ByteOffset(t.doc.LineOffset(line) + col)
 	return displayWidth(t.doc.Text[start:end], 0, padding) + padding[end-start]
 }

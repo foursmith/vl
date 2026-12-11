@@ -64,7 +64,7 @@ func TestDiffHorizontalScrollKeepsGuttersAndSplitBoundary(t *testing.T) {
 			}
 		}
 		line := &m.patch.Lines[2]
-		painted := plain(m.diffRow(line, 40, true, diffRange{}))
+		painted := plain(m.diffRow(line, 40, true, diffRange{}, nil))
 		if !strings.Contains(painted[:m.diffGutter], "1+") {
 			t.Fatal("horizontal scroll moved line number")
 		}

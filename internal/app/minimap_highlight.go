@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -40,9 +41,10 @@ func (m *Model) scheduleMinimapHighlight(t *tab, source []string, language highl
 	}
 	t.minimap.stopHighlight()
 	rows := make([]int, 0, min(len(source), projection.samples))
-	for _, row := range projection.sampleRows(t) {
-		rows = append(rows, row)
+	for sample := range projection.sampleRows(t) {
+		rows = append(rows, sample.line)
 	}
+	rows = slices.Compact(rows)
 	if len(rows) == 0 {
 		return nil
 	}

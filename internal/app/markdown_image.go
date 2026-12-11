@@ -65,6 +65,8 @@ type markdownImageCache struct {
 type markdownImageLayoutKey struct {
 	source                               string
 	width, height, cellWidth, cellHeight int
+	wrap                                 *editorWrapLayout
+	firstFold                            *int
 }
 
 type markdownImageBlock struct {
@@ -237,9 +239,10 @@ func (m *Model) updateMarkdownImageRows(index int) {
 	t := &m.tabs[index]
 	t.markdownImages.key = markdownImageLayoutKey{}
 	if index == m.activeTab && m.editing() {
-		line, _ := t.doc.Position()
-		y := t.editorDisplayRow(line) - t.editorDisplayTop()
-		m.syncMarkdownImageRows(t)
+		line, column := t.doc.Position()
+		row, _ := t.editorCaret(line, column)
+		y := row - t.editorDisplayTop()
+		m.syncEditorRows(t)
 		m.cancelFlash()
 		if y >= 0 && y < m.contentHeight() {
 			m.ensureEditor()

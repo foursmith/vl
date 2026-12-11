@@ -38,7 +38,8 @@ like `3j` or `2w`.
 
 | Key | Motion |
 | --- | --- |
-| `h j k l` / arrow keys | Left, down, up, right |
+| `h j k l` / arrow keys | Left, down, up, right. Vertical movement follows file lines. |
+| `gj` / `gk` | Down / up by screen row when word wrap is on in a text file or diff |
 | `w` / `b` / `e` | Next word start / previous word start / end of word |
 | `0` / `Home` | Start of line, including indentation |
 | `^` / `H` | First nonblank on the line |

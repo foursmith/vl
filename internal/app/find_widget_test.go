@@ -348,8 +348,8 @@ func TestSharedFindSwitchToNewDiffUpdatesViewportHeight(t *testing.T) {
 	last := len(m.review.Lines()) - 1
 	m.review.SetPosition(last, 0)
 	m.ensureTextCursor()
-	row := m.reviewRows[last]
-	if row >= m.viewport.YOffset()+m.contentHeight() {
+	row, _ := m.reviewCaret(last, 0)
+	if top := m.viewport.YOffset(); row < top || row >= top+m.contentHeight() {
 		t.Fatal("last diff row cannot be reached with find widget visible")
 	}
 }
