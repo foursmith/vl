@@ -10,7 +10,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/foursmith/vl/internal/diff"
 	gitservice "github.com/foursmith/vl/internal/git"
+	fzf "github.com/junegunn/fzf/src/algo"
+	"github.com/junegunn/fzf/src/util"
 )
+
+func init() {
+	fzf.Init("default")
+}
 
 type action struct {
 	id, label, key string
@@ -211,19 +217,24 @@ func (m *Model) filterCommands(query string) []action {
 		return []action{m.quickLineAction(query)}
 	}
 
-	// Preserve the palette order within each rank.
 	query = m.paletteQuery(query)
+	type candidate struct {
+		index       int
+		label, name string
+	}
+	pending := make([]candidate, 0, len(m.palette))
 	var exact, completions, prefixes, labels, ids []action
-	for _, a := range m.palette {
+	for i, a := range m.palette {
 		aliases := m.aliasesForCommand(commandID(a.id))
-		label, id := strings.ToLower(a.label), strings.ToLower(a.id)
+		label, _, _ := strings.Cut(a.label, " · ")
+		label = strings.ToLower(label)
 		name := label
 		if i := strings.IndexAny(label, ":："); i >= 0 {
 			name = strings.TrimLeft(label[i:], ":： ")
 		}
 		alias := slices.Contains(aliases, query)
 		switch {
-		case alias || query == id || query == label || query == name:
+		case alias || strings.EqualFold(query, a.id) || query == label || query == name:
 			if alias && a.id == string(commandClose) {
 				a = m.vimQuitAction(a.label, query == "q!")
 			}
@@ -234,8 +245,48 @@ func (m *Model) filterCommands(query string) []action {
 			prefixes = append(prefixes, a)
 		case strings.Contains(label, query):
 			labels = append(labels, a)
-		case strings.Contains(id, query):
+		default:
+			pending = append(pending, candidate{i, label, name})
+		}
+	}
+
+	// Exact commands and aliases only need direct matches and completions.
+	var pattern []rune
+	if len(exact) == 0 {
+		pattern = []rune(strings.Join(strings.Fields(query), ""))
+	}
+	fuzzy := func(text string, positions bool) fzf.Result {
+		input := util.ToChars([]byte(text))
+		hit, _ := fzf.FuzzyMatchV2(false, false, true, &input, pattern, positions, nil)
+		return hit
+	}
+	type match struct{ index, score int }
+	var starts, others []match
+	for _, c := range pending {
+		if len(pattern) > 0 {
+			// Only the action name needs the best match's start position.
+			hit := fuzzy(c.name, true)
+			if hit.Start == 0 {
+				starts = append(starts, match{c.index, hit.Score})
+				continue
+			}
+			if hit.Start < 0 && c.name != c.label {
+				hit = fuzzy(c.label, false)
+			}
+			if hit.Start >= 0 {
+				others = append(others, match{c.index, hit.Score})
+				continue
+			}
+		}
+		a := m.palette[c.index]
+		if strings.Contains(strings.ToLower(a.id), query) {
 			ids = append(ids, a)
+		}
+	}
+	for _, group := range [][]match{starts, others} {
+		slices.SortStableFunc(group, func(a, b match) int { return b.score - a.score })
+		for _, hit := range group {
+			labels = append(labels, m.palette[hit.index])
 		}
 	}
 	return slices.Concat(exact, completions, prefixes, labels, ids)

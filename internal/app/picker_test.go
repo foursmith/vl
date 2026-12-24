@@ -382,7 +382,17 @@ func TestCommandPaletteRanksVisibleNamesAndExactIDs(t *testing.T) {
 		{"en", ":view", string(commandChanges)},
 		{"en", "/save", string(commandSave)},
 		{"en", ">editor: save", string(commandSave)},
+		{"en", ">sv", string(commandSaveAndClose)}, // Recent command wins the tie with Save.
+		{"en", ">SvCl", string(commandSaveAndClose)},
+		{"en", ":apsel", "appearance.selectColorTheme"},
+		{"en", "/app clr", "appearance.selectColorTheme"},
+		{"en", ":splt r", string(commandSplitRight)},
+		{"en", "/sr", string(commandSplitRight)},
+		{"en", ">sac", string(commandSaveAndClose)},
+		{"en", "/tww", string(commandToggleWordWrap)},
+		{"en", ">cmt", "git.commit"},
 		{"zh-CN", ":保存", string(commandSave)},
+		{"zh-CN", "/保关", string(commandSaveAndClose)},
 		{"zh-CN", "/file.save", string(commandSave)},
 		{"zh-CN", ">editor.splitDown", string(commandSplitDown)},
 	} {
@@ -390,6 +400,46 @@ func TestCommandPaletteRanksVisibleNamesAndExactIDs(t *testing.T) {
 		m.openQuickPicker(tc.query)
 		if rows := m.filteredActions(); len(rows) == 0 || rows[0].id != tc.first {
 			t.Errorf("%s %s: want %s first, got %+v", tc.language, tc.query, tc.first, rows)
+		}
+		press(m, "esc")
+	}
+}
+
+func TestCommandFuzzyMatchAcrossCategoryAndName(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	for _, tc := range []struct{ lang, query string }{
+		{"en", ">app sele"},
+		{"en", ":App  SeLe"},
+		{"en", "/appsele"},
+		{"zh-CN", "/外观 选"},
+		{"zh-CN", ">外观选"},
+		{"zh-CN", ":外选"},
+	} {
+		m.SetDisplayLanguage(tc.lang)
+		m.openQuickPicker(tc.query)
+		rows := m.filteredActions()
+		if len(rows) != 3 {
+			t.Fatalf("%q: expected three appearance pickers, got %d", tc.query, len(rows))
+		}
+		for _, row := range rows {
+			if !strings.HasPrefix(row.id, "appearance.select") {
+				t.Errorf("%q unexpectedly matched %q", tc.query, row.label)
+			}
+		}
+		press(m, "esc")
+	}
+}
+
+func TestCommandFuzzyMatchOnlyUsesName(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.SetDisplayLanguage("zh-CN")
+	for _, query := range []string{">ed.sv", ":vsl", "/关保"} {
+		m.openQuickPicker(query)
+		if rows := m.filteredActions(); len(rows) != 0 {
+			t.Errorf("%q unexpectedly matched %q", query, rows[0].label)
 		}
 		press(m, "esc")
 	}

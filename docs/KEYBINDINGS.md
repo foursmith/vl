@@ -67,6 +67,8 @@ Use `Space dd`, `Space cc`, or `Space yy` to write a line to the system clipboar
 
 Press `Ctrl+P` or start a Go to File query with `:`, `>`, or `/`. All three prefixes accept command names, IDs, [aliases](VIM.md#command-aliases), and line numbers. For example, `:sp`, `>sp`, and `/sp` all split the editor down. Type `:42` to jump to line 42 in the current file or `>42:8` to specify column 8. Delete the prefix to return to file search.
 
+Fuzzy search matches the category and command name. Try `>sac` for **Save and Close**, or `>app sele` and `>appsele` for **Appearance: Select Color Theme…**. IDs match consecutive characters and aliases match from the start.
+
 Type `>editor:` to filter by category in English. Command IDs work in every language. Try `>editor.` to list editor commands or `>editor.save` to select Save. Commands ending in `…` open a prompt or picker.
 
 | Category | Actions |
