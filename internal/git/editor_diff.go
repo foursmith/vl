@@ -3,9 +3,6 @@ package git
 import (
 	"bytes"
 	"context"
-	"errors"
-	"os"
-	"os/exec"
 	"strings"
 	"unicode/utf8"
 )
@@ -37,28 +34,4 @@ func (r *Repository) EditorBaseText(ctx context.Context, path string, maxBytes i
 	}
 	// The editor buffer always uses LF, including when the checkout uses CRLF.
 	return strings.ReplaceAll(string(data), "\r\n", "\n"), true
-}
-
-// DiffText compares two snapshots without reading or updating the worktree or index.
-func (r *Repository) DiffText(ctx context.Context, base, text string) (string, error) {
-	if base == text {
-		return "", nil
-	}
-	f, err := os.CreateTemp("", "vl-diff-*")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(f.Name())
-	_, writeErr := f.WriteString(base)
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return "", err
-	}
-	raw, err := r.run(ctx, text, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--text",
-		"--unified=0", "--inter-hunk-context=0", "--output-indicator-new=+", "--output-indicator-old=-",
-		"--", f.Name(), "-")
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		err = nil
-	}
-	return raw, err
 }

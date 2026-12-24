@@ -13,20 +13,39 @@ import (
 // each side of a contiguous change. Its start is the preceding range's end.
 type ViewAlignmentRange struct{ Left, Right int }
 
-// ViewAligner limits character diff work across all changed blocks in a patch.
-type ViewAligner struct{ remaining int }
+// View keeps the logical pairs used for selection and staging alongside
+// the visual alignment and inline highlights for the same patch.
+type View struct {
+	Pairs  []Pair
+	Blocks []ViewBlock
+	Inline map[*Line][]Range
+}
 
-func NewViewAligner() *ViewAligner { return &ViewAligner{remaining: 8_000_000} }
+// A change block is identified by its first logical pair so it can move
+// when the viewer folds context or hides headers.
+type ViewBlock struct {
+	First  Pair
+	Ranges []ViewAlignmentRange
+}
 
-// Align aligns both sides at matching text within the change. The
-// shorter side is padded at the end of each range by the renderer. This is
-// independent of the line pairing used to construct partial Git patches.
-func (v *ViewAligner) Align(left, right []*Line) []ViewAlignmentRange {
+func (p Patch) View() View {
+	v := newViewAligner()
+	v.Pairs = p.pairs(true, v)
+	return v.View
+}
+
+type viewAligner struct {
+	View
+	remaining int
+}
+
+func newViewAligner() *viewAligner { return &viewAligner{remaining: 8_000_000} }
+
+// Align both sides at matching text within a change. The renderer pads
+// the shorter side at the end of each range.
+func (v *viewAligner) align(left, right []*Line) []ViewAlignmentRange {
 	last := ViewAlignmentRange{len(left), len(right)}
-	if len(left) == 0 || len(right) == 0 || len(left) == 1 && len(right) == 1 || v.remaining == 0 {
-		if last == (ViewAlignmentRange{}) {
-			return nil
-		}
+	if v.remaining == 0 {
 		return []ViewAlignmentRange{last}
 	}
 	a, b := newViewSequence(left), newViewSequence(right)
@@ -59,6 +78,10 @@ func (v *ViewAligner) Align(left, right []*Line) []ViewAlignmentRange {
 	changes = extendViewWordChanges(a.text, b.text, changes)
 	changes = joinBriefViewMatches(changes)
 	changes = joinShortViewMatchesBetweenEdits(a, b, changes)
+	if v.Inline == nil {
+		v.Inline = make(map[*Line][]Range)
+	}
+
 	var ranges []ViewAlignmentRange
 	previous := ViewAlignmentRange{}
 	seenBoundary := false
@@ -77,17 +100,17 @@ func (v *ViewAligner) Align(left, right []*Line) []ViewAlignmentRange {
 		}
 	}
 	for _, change := range changes {
-		rowA, columnA := a.position(change.left.Start, change.left.Start < change.left.End)
-		rowB, columnB := b.position(change.right.Start, change.right.Start < change.right.End)
-		if columnA > 0 && columnB > 0 {
-			emit(rowA, rowB)
+		startA, endA := a.highlight(v.Inline, left, change.left)
+		startB, endB := b.highlight(v.Inline, right, change.right)
+		if startA.column > 0 && startB.column > 0 {
+			emit(startA.row, startB.row)
 		}
-		rowA, columnA = a.position(change.left.End, false)
-		rowB, _ = b.position(change.right.End, false)
-		if rowA < len(left) && columnA < a.lines[rowA].width {
-			emit(rowA, rowB)
+		if endA.row < len(left) && endA.column < a.lines[endA.row].width {
+			emit(endA.row, endB.row)
 		}
 	}
+	a.convertHighlights(v.Inline, left)
+	b.convertHighlights(v.Inline, right)
 	if previous != last {
 		ranges = append(ranges, last)
 	}
@@ -138,14 +161,18 @@ func viewUTF16Length(text string) int {
 	return length
 }
 
-func (s viewSequence) position(offset int, start bool) (line, column int) {
-	line = sort.Search(len(s.lines), func(i int) bool { return s.lines[i].start > offset }) - 1
-	info := s.lines[line]
-	column = offset - info.start
+func (s viewSequence) lineAt(offset int) int {
+	return sort.Search(len(s.lines), func(i int) bool { return s.lines[i].start > offset }) - 1
+}
+
+func (s viewSequence) position(offset int, start bool) viewPosition {
+	row := s.lineAt(offset)
+	info := s.lines[row]
+	column := offset - info.start
 	if column != 0 || start {
 		column += info.leading
 	}
-	return line, column
+	return viewPosition{row, column}
 }
 
 type viewChange struct{ left, right Range }
@@ -201,15 +228,18 @@ func viewSmallChanges(left, right []uint16) []viewChange {
 // Use a bounded Myers frontier for longer blocks. Each frontier entry points
 // to the last matching run so reconstruction doesn't require a full matrix.
 func viewLargeChanges(left, right []uint16, work *int) []viewChange {
-	const distanceLimit = 512
 	type endpoint struct{ x, match int }
 	type matchingRun struct {
 		previous     int
 		startX, endX int
 		startY, endY int
 	}
-	const center = distanceLimit + 1
-	var frontier [2*center + 1]endpoint
+	// Reaching distance d consumes at least 1 + 2 + ... + d entries.
+	// Size the frontier from the work budget so a long insertion can still
+	// align with the surrounding edits.
+	distanceLimit := min(len(left)+len(right), int(math.Sqrt(2*float64(*work))))
+	center := distanceLimit + 1
+	frontier := make([]endpoint, 2*center+1)
 	for i := range frontier {
 		frontier[i] = endpoint{-1, -1}
 	}
@@ -510,9 +540,7 @@ func joinBriefViewMatches(changes []viewChange) []viewChange {
 // boundaries. The line count contributes to the size of a multi-line change.
 func joinShortViewMatchesBetweenEdits(left, right viewSequence, changes []viewChange) []viewChange {
 	lineSpan := func(seq viewSequence, r Range) int {
-		start, _ := seq.position(r.Start, false)
-		end, _ := seq.position(r.End, false)
-		return end - start
+		return seq.lineAt(r.End) - seq.lineAt(r.Start)
 	}
 	const maxSize = 130
 	strength := func(change viewChange) float64 {
@@ -548,7 +576,7 @@ func joinShortViewMatchesBetweenEdits(left, right viewSequence, changes []viewCh
 	joined := changes[:0]
 	for i, cur := range changes {
 		if cur.left.End-cur.left.Start+cur.right.End-cur.right.Start > 100 {
-			firstLine, _ := left.position(cur.left.Start, false)
+			firstLine := left.lineAt(cur.left.Start)
 			nextLine := sort.Search(len(left.lines), func(i int) bool { return left.lines[i].start >= cur.left.End })
 			fullStart, fullEnd := left.lines[firstLine].start, len(left.text)
 			if nextLine < len(left.lines) {

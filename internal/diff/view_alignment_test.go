@@ -42,11 +42,27 @@ func TestViewAlignmentMatchesReferenceRanges(t *testing.T) {
 				}
 				return result
 			}
-			got := NewViewAligner().Align(lines(tt.old, "-"), lines(tt.new, "+"))
+			got := newViewAligner().align(lines(tt.old, "-"), lines(tt.new, "+"))
 			if !slices.Equal(got, tt.want) {
 				t.Fatalf("range ends %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestViewAlignerHighlightsAfterLongInsertion(t *testing.T) {
+	left := []*Line{{Text: `-load("old")`}}
+	right := []*Line{{Text: "+" + strings.Repeat("x", 600)}, {Text: `+load("new")`}}
+	v := newViewAligner()
+	if got, want := v.align(left, right), []ViewAlignmentRange{{0, 1}, {1, 2}}; !slices.Equal(got, want) {
+		t.Fatalf("range ends %v, want %v", got, want)
+	}
+	for line, want := range map[*Line]Range{
+		left[0]: {6, 9}, right[0]: {0, 600}, right[1]: {6, 9},
+	} {
+		if got := v.Inline[line]; !slices.Equal(got, []Range{want}) {
+			t.Fatalf("highlights for %q = %v, want %v", line.Text, got, want)
+		}
 	}
 }
 
@@ -55,11 +71,11 @@ func TestViewAlignerSharesPatchBudget(t *testing.T) {
 	right := []*Line{{Text: "+logNewAction();"}, {Text: "+call(\"up\", commonToken)"}, {Text: "+call(\"down\", commonToken)"}}
 	a, b := newViewSequence(left), newViewSequence(right)
 	cost := len(a.text)*len(b.text) + len(a.text) + len(b.text)
-	aligner := &ViewAligner{remaining: cost}
-	if got, want := aligner.Align(left, right), []ViewAlignmentRange{{0, 1}, {1, 2}, {2, 3}}; !slices.Equal(got, want) {
+	aligner := &viewAligner{remaining: cost}
+	if got, want := aligner.align(left, right), []ViewAlignmentRange{{0, 1}, {1, 2}, {2, 3}}; !slices.Equal(got, want) {
 		t.Fatalf("first block groups = %v, want %v", got, want)
 	}
-	if got, want := aligner.Align(left, right), []ViewAlignmentRange{{2, 3}}; !slices.Equal(got, want) {
+	if got, want := aligner.align(left, right), []ViewAlignmentRange{{2, 3}}; !slices.Equal(got, want) {
 		t.Fatalf("groups after exhausting budget = %v, want %v", got, want)
 	}
 }

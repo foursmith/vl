@@ -22,7 +22,16 @@ func TestPairsAlignReplacementsAroundInsertionsAndDeletions(t *testing.T) {
 	}
 }
 
-func TestInlineChangesKeepUnchangedWordsAndWholeGraphemes(t *testing.T) {
+func inlineHighlights(old, next string) ([]Range, []Range) {
+	left, right := &Line{Text: "-" + old}, &Line{Text: "+" + next}
+	v := newViewAligner()
+	v.align([]*Line{left}, []*Line{right})
+	return v.Inline[left], v.Inline[right]
+}
+
+// The expected spans follow VS Code 1.135's advanced diff. In the terminal,
+// a change inside a combined glyph must cover the entire grapheme.
+func TestInlineHighlights(t *testing.T) {
 	fragments := func(line string, ranges []Range) []string {
 		text := []rune(line)
 		var result []string
@@ -35,16 +44,21 @@ func TestInlineChangesKeepUnchangedWordsAndWholeGraphemes(t *testing.T) {
 		old, next      string
 		deleted, added []string
 	}{
-		{"log(\"e\u0301\", 保留(), 👩‍💻, 10)", "log(\"ê\", 保留(), 👩‍🔬, 20)", []string{"e\u0301", "👩‍💻", "1"}, []string{"ê", "👩‍🔬", "2"}},
-		{"getUser(100)", "getUsers(120)", []string{"0"}, []string{"s", "2"}},
-		{"getUserByID", "getAccountByID", []string{"User"}, []string{"Account"}},
+		{"point(1, 2)", "point(3, 4)", []string{"1, 2"}, []string{"3, 4"}},
+		{"load(1, keep(), 2)", "load(3, keep(), 4)", []string{"1", "2"}, []string{"3", "4"}},
+		{"port = 8080", "port = 9090", []string{"8080"}, []string{"9090"}},
+		{"log(\"e\u0301\", 保留(), 👩‍💻, 10)", "log(\"ê\", 保留(), 👩‍🔬, 20)", []string{"e\u0301", "👩‍💻, 10"}, []string{"ê", "👩‍🔬, 20"}},
+		{"getUser(100)", "getUsers(120)", []string{"(10"}, []string{"s(12"}},
+		{"getUserByID", "getAccountByID", []string{"getUserByID"}, []string{"getAccountByID"}},
 		{"getUserByID", "setUserByIP", []string{"g", "D"}, []string{"s", "P"}},
 		{"render(cafe\u0301)", "render(café)", []string{"e\u0301"}, []string{"é"}},
 		{"alpha", "beta", []string{"alpha"}, []string{"beta"}},
 		{"getUsers()", "getUser()", []string{"s"}, nil},
+		{"  名称 = 1", "\t名称 = 2", []string{"1"}, []string{"2"}},
+		{"👩‍💻 foo(123)", "👩‍💻 foo(124)", []string{"3"}, []string{"4"}},
 	} {
 		t.Run(tc.old+" → "+tc.next, func(t *testing.T) {
-			old, next := InlineChanges(tc.old, tc.next)
+			old, next := inlineHighlights(tc.old, tc.next)
 			if got := fragments(tc.old, old); !reflect.DeepEqual(got, tc.deleted) {
 				t.Fatalf("old ranges = %q, want %q", got, tc.deleted)
 			}
@@ -55,9 +69,9 @@ func TestInlineChangesKeepUnchangedWordsAndWholeGraphemes(t *testing.T) {
 	}
 }
 
-func TestInlineChangesLongSharedSequenceKeepsOriginalOffsets(t *testing.T) {
+func TestInlineHighlightsKeepOriginalOffsets(t *testing.T) {
 	common := strings.Repeat("ab", 90)
-	old, next := InlineChanges("X"+common+"Y", "P"+common+"Q")
+	old, next := inlineHighlights("X"+common+"Y", "P"+common+"Q")
 	want := []Range{{0, 1}, {181, 182}}
 	if !reflect.DeepEqual(old, want) || !reflect.DeepEqual(next, want) {
 		t.Fatalf("old ranges %v, new ranges %v, want %v on each side", old, next, want)

@@ -19,12 +19,6 @@ type diffScreenLayout struct {
 	left, right           []diffScreenLine
 }
 
-type diffAlignedBlock struct {
-	first, end  int
-	left, right []int
-	ranges      []diff.ViewAlignmentRange
-}
-
 func wrapDiffLine(line *diff.Line, width int) []editorWrapSegment {
 	text := codeLine(line)
 	if width == 0 || len(text) <= width/4 {
@@ -41,41 +35,6 @@ func wrapDiffLine(line *diff.Line, width int) []editorWrapSegment {
 func (m *Model) diffTextWidth(right bool) int {
 	_, width := m.diffPane(right)
 	return max(1, width-m.diffGutter)
-}
-
-func diffChangePair(p diff.Pair) bool {
-	return p.Left != nil && p.Left.Kind == diff.Deleted || p.Right != nil && p.Right.Kind == diff.Added
-}
-
-// Analyze changes in source order. The logical pairs are also used for
-// selections and Git operations, so visual alignment must leave them intact.
-func alignDiffBlocks(rows []diff.Pair) []diffAlignedBlock {
-	aligner := diff.NewViewAligner()
-	var blocks []diffAlignedBlock
-	for i := 0; i < len(rows); {
-		if !diffChangePair(rows[i]) {
-			i++
-			continue
-		}
-		block := diffAlignedBlock{first: i}
-		var left, right []*diff.Line
-		for hunk := rows[i].Hunk; i < len(rows) && rows[i].Hunk == hunk && diffChangePair(rows[i]); i++ {
-			if line := rows[i].Left; line != nil {
-				left = append(left, line)
-				block.left = append(block.left, i)
-			}
-			if line := rows[i].Right; line != nil {
-				right = append(right, line)
-				block.right = append(block.right, i)
-			}
-		}
-		block.end = i
-		if len(left) != 0 && len(right) != 0 {
-			block.ranges = aligner.Align(left, right)
-			blocks = append(blocks, block)
-		}
-	}
-	return blocks
 }
 
 func appendDiffScreenLine(pane []diffScreenLine, row, screen int, source *diff.Line, width int) ([]diffScreenLine, int) {
@@ -104,24 +63,28 @@ func (m *Model) syncDiffLayout() bool {
 		return false
 	}
 	layout := &diffScreenLayout{leftWidth: leftWidth, rightWidth: rightWidth}
-	blocks := m.diffAlignedBlocks
+	blocks := m.patchMetrics.Blocks
 	for row := 0; row < len(m.diffRows); {
-		if len(blocks) != 0 && blocks[0].first == row {
+		if m.diffLayout.split && len(blocks) != 0 && blocks[0].First == m.diffRows[row] {
 			block := blocks[0]
 			blocks = blocks[1:]
-			leftStart, rightStart := 0, 0
-			for _, end := range block.ranges {
+			// Range ends count actual lines. Advance each side past empty
+			// cells in the logical pairs without storing a second row index.
+			leftStart, rightStart := len(layout.left), len(layout.right)
+			leftRow, rightRow := row, row
+			for _, end := range block.Ranges {
 				leftEnd, rightEnd := layout.count, layout.count
-				for _, i := range block.left[leftStart:end.Left] {
-					layout.left, leftEnd = appendDiffScreenLine(layout.left, i, leftEnd, m.diffRows[i].Left, leftWidth)
+				for len(layout.left) < leftStart+end.Left {
+					layout.left, leftEnd = appendDiffScreenLine(layout.left, leftRow, leftEnd, m.diffRows[leftRow].Left, leftWidth)
+					leftRow++
 				}
-				for _, i := range block.right[rightStart:end.Right] {
-					layout.right, rightEnd = appendDiffScreenLine(layout.right, i, rightEnd, m.diffRows[i].Right, rightWidth)
+				for len(layout.right) < rightStart+end.Right {
+					layout.right, rightEnd = appendDiffScreenLine(layout.right, rightRow, rightEnd, m.diffRows[rightRow].Right, rightWidth)
+					rightRow++
 				}
 				layout.count = max(leftEnd, rightEnd)
-				leftStart, rightStart = end.Left, end.Right
 			}
-			row = block.end
+			row = max(leftRow, rightRow)
 			continue
 		}
 		pair := m.diffRows[row]

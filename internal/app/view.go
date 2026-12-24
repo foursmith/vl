@@ -437,7 +437,7 @@ func (m *Model) renderDiff() {
 	m.viewport.SetHeight(height)
 	if m.images != nil {
 		m.diffRows, m.diffRowHunks = nil, nil
-		m.diffScreenLayout, m.diffAlignedBlocks = nil, nil
+		m.diffScreenLayout = nil
 		m.diffSelection = diffSelection{}
 		m.diffHunk = -1
 		m.viewport.SetContent("")
@@ -460,7 +460,7 @@ func (m *Model) renderDiff() {
 		topLine = m.selectionLine(topRow, topRight)
 	}
 	m.diffLayout = key
-	m.diffScreenLayout, m.diffAlignedBlocks = nil, nil
+	m.diffScreenLayout = nil
 	m.diffSelection = diffSelection{}
 	m.diffDrag = nil
 	metrics := m.measurePatch()
@@ -515,7 +515,7 @@ func (m *Model) renderDiff() {
 		}
 	}
 	if key.split {
-		for _, pair := range metrics.pairs {
+		for _, pair := range metrics.Pairs {
 			appendPatchRow(pair)
 		}
 	} else {
@@ -532,9 +532,6 @@ func (m *Model) renderDiff() {
 		foldWidth = 1
 	}
 	m.diffGutter = max(4, len(fmt.Sprint(largest))+foldWidth) + 2
-	if key.split {
-		m.diffAlignedBlocks = alignDiffBlocks(m.diffRows)
-	}
 	m.syncDiffLayout()
 	m.clampDiffHorizontal()
 	m.setDiffScrollRows()

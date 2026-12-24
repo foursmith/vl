@@ -68,7 +68,7 @@ func (p Patch) HunkStartLine(index int) int {
 // lands at the deletion boundary on the new side.
 func (p Patch) MapOldLine(line int) int {
 	offset := 0
-	for _, pair := range p.pairs(false) {
+	for _, pair := range p.pairs(false, nil) {
 		old, newLine := 0, 0
 		if pair.Left != nil {
 			old = pair.Left.Old
@@ -157,10 +157,10 @@ type Pair struct {
 }
 
 func (p Patch) Pairs() []Pair {
-	return p.pairs(true)
+	return p.pairs(true, nil)
 }
 
-func (p Patch) pairs(align bool) []Pair {
+func (p Patch) pairs(align bool, view *viewAligner) []Pair {
 	var pairs []Pair
 	budget := alignmentBudget
 	for i := 0; i < len(p.Lines); {
@@ -187,7 +187,11 @@ func (p Patch) pairs(align bool) []Pair {
 			}
 		}
 		if align {
+			start := len(pairs)
 			pairs = alignChanges(pairs, left, right, line.Hunk, &budget)
+			if view != nil && len(left) > 0 && len(right) > 0 {
+				view.Blocks = append(view.Blocks, ViewBlock{pairs[start], view.align(left, right)})
+			}
 		} else {
 			// Source line mapping uses patch positions independently of visual alignment.
 			for j := 0; j < max(len(left), len(right)); j++ {

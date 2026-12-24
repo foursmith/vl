@@ -70,10 +70,10 @@ func TestDiffResizeReusesRowsAndReflowsWhenSplitChanges(t *testing.T) {
 		t.Fatal("resizing did not update horizontal bounds or viewport height")
 	}
 
-	pair := &m.patchMetrics.pairs[0]
+	pair := &m.patchMetrics.Pairs[0]
 	m.width = 60
 	m.renderDiff()
-	if m.diffLayout.split || &m.diffRows[0] == rows || &m.patchMetrics.pairs[0] != pair {
+	if m.diffLayout.split || &m.diffRows[0] == rows || &m.patchMetrics.Pairs[0] != pair {
 		t.Fatal("crossing the split threshold must rebuild rows and retain patch analysis")
 	}
 
@@ -81,8 +81,8 @@ func TestDiffResizeReusesRowsAndReflowsWhenSplitChanges(t *testing.T) {
 	m.patch = diff.Parse(raw)
 	m.diffLayout = diffLayoutKey{}
 	m.renderDiff()
-	if &m.patchMetrics.pairs[0] == pair || m.diffRows[0].Left == nil ||
-		!reflect.DeepEqual(m.patchMetrics.inline[m.diffRows[0].Left], []diff.Range{{Start: 159, End: 160}}) {
+	if &m.patchMetrics.Pairs[0] == pair || m.diffRows[0].Left == nil ||
+		!reflect.DeepEqual(m.patchMetrics.Inline[m.diffRows[0].Left], []diff.Range{{Start: 159, End: 160}}) {
 		t.Fatal("replacing a patch retained emphasis keyed to the old lines")
 	}
 }
@@ -187,7 +187,9 @@ func TestDiffThemeGuttersSyntaxAndMissingLines(t *testing.T) {
 			}
 			for x, cell := range cells {
 				want := bg
-				if line.Text != "+// added" && x-m.diffGutter == len("var old = ") {
+				col := x - m.diffGutter
+				if line.Text == "+// added" && col >= 0 && col < len("// added") ||
+					line.Text != "+// added" && col == len("var old = ") {
 					want = theme.Builtin("dark_modern").Palette().AddedText
 					if line.Kind == diff.Deleted {
 						want = theme.Builtin("dark_modern").Palette().DeletedText
@@ -285,7 +287,8 @@ func TestDiffPaintsSeparateInlineChangesInBothLayouts(t *testing.T) {
 			cells := uv.NewStyledString(rendered[i]).Lines(ansi.GraphemeWidth)[0]
 			for col := 0; col < paneWidth-m.diffGutter; col++ {
 				want := m.colors.AddedBackground
-				if strings.HasPrefix(code, "load") && (col >= 6 && col < 10 || col == 28) {
+				if strings.HasPrefix(code, "audit") && col < len(code) ||
+					strings.HasPrefix(code, "load") && (col >= 6 && col < 10 || col == 28) {
 					want = m.colors.AddedText
 				}
 				if got := cells[pane+m.diffGutter+col].Style.Bg; !sameColor(got, lipgloss.Color(want)) {

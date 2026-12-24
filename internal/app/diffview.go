@@ -19,42 +19,41 @@ import (
 )
 
 type diffState struct {
-	review            *editor.Document
-	reviewRows        []int
-	reviewLine        map[*diff.Line]int
-	patch             diff.Patch
-	diffPath          string
-	diffOriginal      string
-	diffRepository    string
-	diffChange        *gitservice.Change
-	diffStaged        bool
-	followIndex       bool
-	diffHunk          int
-	diffRowHunks      []int
-	diffRows          []diff.Pair
-	diffGutter        int
-	diffLeft          int
-	diffWidth         int
-	diffLayout        diffLayoutKey
-	diffScreenLayout  *diffScreenLayout
-	diffAlignedBlocks []diffAlignedBlock
-	patchMetrics      diffPatchMetrics
-	diffSelection     diffSelection
-	diffLoading       bool
-	diffStale         bool
-	diffCancel        context.CancelFunc
-	diffSyntaxCancel  context.CancelFunc
-	diffSyntax        map[*diff.Line][]highlight.Span
-	diffOpen          bool
-	diffCommit        string
-	diffPR            gitservice.PullRequest
-	diffPRVersion     string
-	diffSeq           int
-	viewport          viewport.Model
-	read              func(context.Context) (string, error)
-	images            *diffImages
-	contextSource     []string
-	contextFolds      []diffFold
+	review           *editor.Document
+	reviewRows       []int
+	reviewLine       map[*diff.Line]int
+	patch            diff.Patch
+	diffPath         string
+	diffOriginal     string
+	diffRepository   string
+	diffChange       *gitservice.Change
+	diffStaged       bool
+	followIndex      bool
+	diffHunk         int
+	diffRowHunks     []int
+	diffRows         []diff.Pair
+	diffGutter       int
+	diffLeft         int
+	diffWidth        int
+	diffLayout       diffLayoutKey
+	diffScreenLayout *diffScreenLayout
+	patchMetrics     diffPatchMetrics
+	diffSelection    diffSelection
+	diffLoading      bool
+	diffStale        bool
+	diffCancel       context.CancelFunc
+	diffSyntaxCancel context.CancelFunc
+	diffSyntax       map[*diff.Line][]highlight.Span
+	diffOpen         bool
+	diffCommit       string
+	diffPR           gitservice.PullRequest
+	diffPRVersion    string
+	diffSeq          int
+	viewport         viewport.Model
+	read             func(context.Context) (string, error)
+	images           *diffImages
+	contextSource    []string
+	contextFolds     []diffFold
 
 	waitingForSnapshot bool
 	afterDiscovery     func() tea.Cmd
@@ -96,7 +95,7 @@ func (d *diffState) clearContent() {
 	d.images = nil
 	d.diffRows, d.diffRowHunks = nil, nil
 	d.diffLayout = diffLayoutKey{}
-	d.diffScreenLayout, d.diffAlignedBlocks = nil, nil
+	d.diffScreenLayout = nil
 	d.diffSelection = diffSelection{}
 	d.review = nil
 	d.reviewRows = nil
@@ -290,9 +289,8 @@ type diffSyntaxMsg struct {
 type diffRange struct{ start, end int }
 
 type diffPatchMetrics struct {
+	diff.View
 	first          *diff.Line
-	pairs          []diff.Pair
-	inline         map[*diff.Line][]diff.Range
 	width, largest int
 }
 
@@ -314,16 +312,7 @@ func (d *diffState) measurePatch() diffPatchMetrics {
 			metrics.width = max(metrics.width, ansi.StringWidth(expandTabs(line.Text[1:])))
 		}
 	}
-	metrics.pairs = d.patch.Pairs()
-	for _, pair := range metrics.pairs {
-		left, right := pair.Left, pair.Right
-		if left != nil && right != nil && left.Kind == diff.Deleted && right.Kind == diff.Added {
-			if metrics.inline == nil {
-				metrics.inline = make(map[*diff.Line][]diff.Range)
-			}
-			metrics.inline[left], metrics.inline[right] = diff.InlineChanges(left.Text[1:], right.Text[1:])
-		}
-	}
+	metrics.View = d.patch.View()
 	d.patchMetrics = metrics
 	return metrics
 }
@@ -565,7 +554,7 @@ func (m *Model) diffRow(line *diff.Line, width int, right bool, selected diffRan
 			overlay.flash = m.flash
 		}
 	}
-	return gutterText + diffCode(m.colors, code, m.diffSyntax[line], width-gutter, m.diffLeft, bg, emphasis, m.patchMetrics.inline[line], selected, overlay)
+	return gutterText + diffCode(m.colors, code, m.diffSyntax[line], width-gutter, m.diffLeft, bg, emphasis, m.patchMetrics.Inline[line], selected, overlay)
 }
 
 type diffCodeOverlay struct {

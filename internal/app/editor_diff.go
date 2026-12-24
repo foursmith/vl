@@ -12,7 +12,6 @@ import (
 )
 
 type editorDiffBase struct {
-	repo  *gitservice.Repository
 	text  string
 	dirs  []string
 	valid bool
@@ -82,14 +81,12 @@ func (m *Model) scheduleEditorDiff() tea.Cmd {
 			base = readEditorDiffBase(ctx, path, standalone)
 		}
 		result := editorDiffMsg{request: &request, base: base}
-		if base.valid && len(request.text) <= editor.MaxFileSize {
+		if base.valid && ctx.Err() == nil && len(request.text) <= editor.MaxFileSize {
 			text := request.text
 			if request.bom {
 				text = "\xef\xbb\xbf" + text
 			}
-			if raw, err := base.repo.DiffText(ctx, base.text, text); err == nil {
-				result.marks = diff.EditorMarks(raw, text)
-			}
+			result.marks = diff.EditorMarks(base.text, text)
 		}
 		if ctx.Err() != nil {
 			return nil
@@ -108,7 +105,6 @@ func readEditorDiffBase(ctx context.Context, path string, standalone bool) *edit
 	if err != nil || !filepath.IsLocal(local) {
 		return base
 	}
-	base.repo = repo
 	base.text, base.valid = repo.EditorBaseText(ctx, filepath.ToSlash(local), editor.MaxFileSize)
 	if standalone {
 		base.dirs, _ = repo.MetadataDirectories(ctx)
