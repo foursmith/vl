@@ -20,7 +20,7 @@
           pname = "vl";
           inherit version;
           src = self;
-          vendorHash = "sha256-JsTHlSOyRbal0WiehpQwnL+4+0/+aOcZskwHX0SLXtE=";
+          vendorHash = "sha256-b31IVyqsw4P60GmiDPjdZAHKrb0/26JA1io/UrPmJLM=";
           subPackages = [ "cmd/vl" ];
           env.CGO_ENABLED = 0;
           ldflags = [ "-s" "-w" "-X main.buildVersion=${version}" ];
