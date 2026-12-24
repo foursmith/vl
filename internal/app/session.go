@@ -43,7 +43,7 @@ func (m *Model) SetSession(session config.Session) {
 
 func (m *Model) Session() config.Session {
 	if m.editorOnly {
-		return config.Session{Active: -1}
+		return config.Session{EditorLayout: config.EditorLayout{Active: -1}}
 	}
 	sidebarTab := sidebarSessionNames[m.section]
 	// Preserve editor tabs if startup was interrupted before discovery.
@@ -52,9 +52,25 @@ func (m *Model) Session() config.Session {
 		session.SidebarTab = sidebarTab
 		return session
 	}
-	session := config.Session{Active: m.activeTab, SidebarTab: sidebarTab}
-	for _, t := range m.tabs {
+	return config.Session{EditorLayout: m.saveLayout(m.grid), SidebarTab: sidebarTab}
+}
+
+func (m *Model) saveLayout(n *editorGrid) config.EditorLayout {
+	if n != nil && n.group == nil {
+		first, second := m.saveLayout(n.first), m.saveLayout(n.second)
+		return config.EditorLayout{First: &first, Second: &second, Down: n.down, Ratio: n.ratio}
+	}
+	g := m.editorGroup
+	if n != nil {
+		g = n.group
+	}
+	layout := config.EditorLayout{Active: g.activeTab, Focused: n != nil && g == m.editorGroup}
+	for _, t := range g.tabs {
 		saved := config.SessionTab{Kind: "file", Path: t.path(), Preview: t.preview}
+		if m.sharedDocument(t.doc) {
+			position := documentPosition(t)
+			saved.Position = &position
+		}
 		if d := t.diff; d != nil {
 			if d.diffPR.Number != 0 {
 				saved.Kind = "pr-diff"
@@ -64,9 +80,9 @@ func (m *Model) Session() config.Session {
 				saved.Original = d.diffOriginal
 			}
 		}
-		session.Tabs = append(session.Tabs, saved)
+		layout.Tabs = append(layout.Tabs, saved)
 	}
-	return session
+	return layout
 }
 
 func (m *Model) restoreSession() tea.Cmd {
@@ -80,106 +96,128 @@ func (m *Model) restoreSession() tea.Cmd {
 		return nil
 	}
 	var commands []tea.Cmd
-	active := -1
-	previews := map[int]bool{}
-	prReaders := make(map[config.SessionPullRequest]func() (restoredPullRequest, error))
-	for i, saved := range session.Tabs {
-		if saved.Path == "" {
-			continue
+	var focused *editorGroup
+	readers := make(sessionPRReaders)
+	var restore func(*editorGrid, *config.EditorLayout)
+	restore = func(n *editorGrid, layout *config.EditorLayout) {
+		if layout.First != nil && layout.Second != nil {
+			// Attach both groups before opening files so repeated paths share a document.
+			n.first = &editorGrid{group: n.group}
+			n.second = &editorGrid{group: &editorGroup{activeTab: -1}}
+			n.group, n.down, n.ratio = nil, layout.Down, layout.Ratio
+			restore(n.first, layout.First)
+			restore(n.second, layout.Second)
+			return
 		}
-		var index int
-		switch saved.Kind {
-		case "file":
-			index = m.openFileTab(saved.Path, false)
+		g := n.group
+		for i, saved := range layout.Tabs {
+			index, cmd := m.restoreTab(g, saved, readers)
 			if index < 0 {
 				continue
 			}
-			if m.tabs[index].image != nil {
-				// Apply the image memory budget throughout restoration.
-				m.selectTab(index)
+			if cmd != nil {
+				commands = append(commands, cmd)
 			}
-		case "diff":
-			// Deleted files still have valid diffs; only the owning repository must exist.
-			if !m.repo.DiscoveryPending() && !m.gitUnavailable && m.repo.DiscoveryError() == nil {
-				if _, err := os.Stat(filepath.Join(m.repo.Root, saved.Repository)); err != nil {
-					continue
-				}
+			if g.activeTab < 0 || i <= layout.Active {
+				g.activeTab = index
 			}
-			c := gitservice.Change{Path: saved.Path, Repository: saved.Repository, Original: saved.Original, Index: ' ', Worktree: ' '}
-			target := diffTarget{path: c.Path, repository: c.Repository, commit: saved.Commit, staged: saved.Staged}
-			d := m.openDiffTab(target)
-			d.diffOriginal = saved.Original
-			commands = append(commands, m.loadAfterRepositoryDiscovery(d, func() tea.Cmd {
-				if saved.Commit != "" {
-					repo := m.repo
-					d.read = func(ctx context.Context) (string, error) { return repo.CommitFileDiff(ctx, saved.Commit, c) }
-					return m.loadDiff(d, true)
-				}
-				if m.loading {
-					// Reserve the tab's place without guessing the current Git status.
-					d.waitingForSnapshot, d.diffLoading = true, true
-					return nil
-				}
-				return m.loadRestoredWorktreeDiff(d)
-			}))
-			index = m.activeTab
-		case "pr-diff":
-			if saved.PullRequest == nil || saved.PullRequest.Number <= 0 || saved.PullRequest.URL == "" {
-				continue
+			t := &g.tabs[index]
+			t.preview = saved.Preview
+			if t.positionBaseline == nil {
+				t.capturePosition()
 			}
-			source := *saved.PullRequest
-			target := diffTarget{path: saved.Path, pr: gitservice.PullRequest{Number: source.Number, URL: source.URL}, prVersion: source.Version}
-			tab := m.openDiffTab(target)
-			commands = append(commands, m.loadAfterRepositoryDiscovery(tab, func() tea.Cmd {
-				// All tabs for this PR share one read of the workspace's cache.
-				read := prReaders[source]
-				if read == nil {
-					read = restoredPullRequestReader(m.ctx, m.repo, source)
-					prReaders[source] = read
-				}
-				return m.loadVersionedDiff(tab, true, func(ctx context.Context) (string, string, error) {
-					if err := ctx.Err(); err != nil {
-						return "", "", err
-					}
-					data, err := read()
-					if err != nil {
-						return "", "", err
-					}
-					return strings.Clone(data.patches[saved.Path]), data.version, nil
-				})
-			}))
-			index = m.activeTab
-		default:
-			continue
+			if t.doc != nil && saved.Position != nil {
+				t.applyPosition(*saved.Position)
+			}
+			if t.image != nil {
+				m.trimImageTabs()
+			}
 		}
-		previews[index] = saved.Preview
-		if i <= session.Active {
-			active = index
+		if g.activeTab >= 0 && (focused == nil || layout.Focused) {
+			focused = g
 		}
 	}
-	// Apply preview flags after insertion, so restoration cannot replace a tab.
-	for index, preview := range previews {
-		m.tabs[index].preview = preview
+	m.grid = &editorGrid{group: m.editorGroup}
+	restore(m.grid, &session.EditorLayout)
+	if focused != nil {
+		m.editorGroup = focused
 	}
-	if len(m.tabs) > 0 {
-		index := max(0, active)
-		if m.tabs[index].preview && m.sidebarVisible {
+	m.pruneGroups()
+	if t := m.activeEditorTab(); t != nil {
+		if t.preview && m.sidebarVisible {
 			m.sidebar = true
-			m.selectTab(index)
+			m.selectTab(m.activeTab)
 		} else {
-			m.activateTab(index)
-		}
-	}
-	for i := range m.tabs {
-		t := &m.tabs[i]
-		if t.positionBaseline == nil {
-			t.capturePosition()
+			m.activateTab(m.activeTab)
 		}
 	}
 	if m.section == search {
 		m.focusSearch(m.search.focus)
 	}
 	return tea.Batch(commands...)
+}
+
+type sessionPRReaders map[config.SessionPullRequest]func() (restoredPullRequest, error)
+
+func (m *Model) restoreTab(group *editorGroup, saved config.SessionTab, prReaders sessionPRReaders) (int, tea.Cmd) {
+	if saved.Path == "" {
+		return -1, nil
+	}
+	switch saved.Kind {
+	case "file":
+		return m.openFileTab(saved.Path, false, group), nil
+	case "diff":
+		// Deleted files still have valid diffs; only the owning repository must exist.
+		if !m.repo.DiscoveryPending() && !m.gitUnavailable && m.repo.DiscoveryError() == nil {
+			if _, err := os.Stat(filepath.Join(m.repo.Root, saved.Repository)); err != nil {
+				return -1, nil
+			}
+		}
+		c := gitservice.Change{Path: saved.Path, Repository: saved.Repository, Original: saved.Original, Index: ' ', Worktree: ' '}
+		target := diffTarget{path: c.Path, repository: c.Repository, commit: saved.Commit, staged: saved.Staged}
+		index, d := m.prepareDiffTab(group, target)
+		d.diffOriginal = saved.Original
+		return index, m.loadAfterRepositoryDiscovery(d, func() tea.Cmd {
+			if saved.Commit != "" {
+				repo := m.repo
+				d.read = func(ctx context.Context) (string, error) { return repo.CommitFileDiff(ctx, saved.Commit, c) }
+				return m.loadDiff(d, true)
+			}
+			if m.loading {
+				// Reserve the tab's place without guessing the current Git status.
+				d.waitingForSnapshot, d.diffLoading = true, true
+				return nil
+			}
+			return m.loadRestoredWorktreeDiff(d)
+		})
+	case "pr-diff":
+		if saved.PullRequest == nil || saved.PullRequest.Number <= 0 || saved.PullRequest.URL == "" {
+			return -1, nil
+		}
+		source := *saved.PullRequest
+		target := diffTarget{path: saved.Path, pr: gitservice.PullRequest{Number: source.Number, URL: source.URL}, prVersion: source.Version}
+		index, tab := m.prepareDiffTab(group, target)
+		return index, m.loadAfterRepositoryDiscovery(tab, func() tea.Cmd {
+			// All tabs for this PR share one read of the workspace's cache.
+			read := prReaders[source]
+			if read == nil {
+				read = restoredPullRequestReader(m.ctx, m.repo, source)
+				prReaders[source] = read
+			}
+			return m.loadVersionedDiff(tab, true, func(ctx context.Context) (string, string, error) {
+				if err := ctx.Err(); err != nil {
+					return "", "", err
+				}
+				data, err := read()
+				if err != nil {
+					return "", "", err
+				}
+				return strings.Clone(data.patches[saved.Path]), data.version, nil
+			})
+		})
+	default:
+		return -1, nil
+	}
 }
 
 func restoredPullRequestReader(ctx context.Context, repo *gitservice.Repository, source config.SessionPullRequest) func() (restoredPullRequest, error) {
@@ -210,7 +248,7 @@ func (m *Model) loadAfterRepositoryDiscovery(d *diffState, load func() tea.Cmd) 
 
 func (m *Model) loadDeferredGitTabs() tea.Cmd {
 	var commands []tea.Cmd
-	for _, tab := range m.tabs {
+	for tab := range m.allTabs {
 		d := tab.diff
 		if d == nil || d.afterDiscovery == nil {
 			continue

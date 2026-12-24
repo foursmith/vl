@@ -33,7 +33,7 @@ func TestStateHomeOverrideAndFallback(t *testing.T) {
 			if filepath.Dir(sessionPath) != filepath.Join(base, "workspaces") {
 				t.Fatalf("session directory = %q", sessionPath)
 			}
-			if err := SaveSession(sessionPath, Session{Active: -1}); err != nil {
+			if err := SaveSession(sessionPath, Session{}); err != nil {
 				t.Fatal(err)
 			}
 			if err := RememberFolder(home); err != nil {

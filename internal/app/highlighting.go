@@ -31,7 +31,7 @@ func (j *highlightJob) stop() {
 type highlightRequest struct {
 	session  *highlight.Session
 	theme    *theme.Theme
-	doc      *editor.Document
+	doc      *editor.View
 	text     string
 	source   []string
 	rows     []int
@@ -133,8 +133,7 @@ func (m *Model) highlightTarget(request highlightRequest) *tab {
 	if request.ctx.Err() != nil {
 		return nil
 	}
-	for i := range m.tabs {
-		t := &m.tabs[i]
+	for t := range m.allTabs {
 		if t.highlightJob.ctx == request.ctx && t.doc == request.doc && t.doc.Text == request.text {
 			return t
 		}

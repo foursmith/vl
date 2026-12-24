@@ -51,14 +51,14 @@ func (d *Document) indentUnit() string {
 }
 
 // InsertIndent inserts one indentation level at the cursor.
-func (d *Document) InsertIndent() {
+func (d *View) InsertIndent() {
 	if !d.ReadOnly {
 		d.Insert(d.indentUnit())
 	}
 }
 
 // Outdent removes one indentation level from the cursor line.
-func (d *Document) Outdent() {
+func (d *View) Outdent() {
 	if d.ReadOnly {
 		return
 	}
@@ -66,7 +66,7 @@ func (d *Document) Outdent() {
 	removed := outdentWidth(d.Lines()[row], d.indentUnit())
 	if removed > 0 {
 		start := d.byteOffsets[row]
-		d.Edit(d.Text[:start] + d.Text[start+removed:])
+		d.ReplaceBytes(start, start+removed, "")
 		d.SetPosition(row, col-removed)
 	}
 }

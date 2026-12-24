@@ -38,7 +38,7 @@ func (m *Model) hoveredDiffButtons() diffButtons {
 	if m.modal != "" || m.contextMenu != nil || m.busy || m.diffDrag != nil ||
 		!m.diffOpen || m.editing() ||
 		x < m.mainX() || x >= m.mainX()+m.mainWidth() || m.sidebarAt(x) ||
-		y < m.contentRow() || y >= m.bodyHeight() || m.fileFindAt(x, y) {
+		y < m.contentRow() || y >= m.mainBottom() || m.fileFindAt(x, y) {
 		return diffButtons{}
 	}
 	top := m.viewport.YOffset()

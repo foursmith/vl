@@ -14,7 +14,7 @@ func (d *diffState) tracksChanges() bool {
 }
 
 func (m *Model) invalidateDiffs() {
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		if t.diff.tracksChanges() {
 			t.diff.diffStale = true
 		}
@@ -22,7 +22,7 @@ func (m *Model) invalidateDiffs() {
 }
 
 func (m *Model) invalidateWorktreeDiffs(path string) {
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		d := t.diff
 		if !d.tracksChanges() || d.diffStaged {
 			continue
@@ -45,7 +45,7 @@ func (m *Model) invalidateIndexDiffs(dir string) {
 			break
 		}
 	}
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		if d := t.diff; d.tracksChanges() && d.diffRepository == repository {
 			d.diffStale = true
 		}
@@ -53,7 +53,7 @@ func (m *Model) invalidateIndexDiffs(dir string) {
 }
 
 func (m *Model) reconcileChangeDiffs(previous gitservice.Snapshot) {
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		d := t.diff
 		if !d.tracksChanges() || d.diffChange == nil {
 			continue
@@ -102,35 +102,41 @@ func canFollowIndex(d *diffState) bool {
 
 // Move tabs whose source side vanished, including tabs saved before they are revisited.
 func (m *Model) reconcileIndexDiffTabs() {
-	for i := len(m.tabs) - 1; i >= 0; i-- {
-		d := m.tabs[i].diff
-		if d == nil || !d.followIndex || !canFollowIndex(d) {
-			continue
-		}
-		c := d.diffChange
-		if d.diffStaged && !c.Staged() || !d.diffStaged && !c.Unstaged() {
-			m.followIndexDiff(i)
+	for g := range m.allGroups {
+		for i := len(g.tabs) - 1; i >= 0; i-- {
+			d := g.tabs[i].diff
+			if d == nil || !d.followIndex || !canFollowIndex(d) {
+				continue
+			}
+			c := d.diffChange
+			if d.diffStaged && !c.Staged() || !d.diffStaged && !c.Unstaged() {
+				m.followIndexDiff(g, i)
+			}
 		}
 	}
 }
 
-func (m *Model) followIndexDiff(index int) {
-	source := m.tabs[index]
+func (m *Model) followIndexDiff(g *editorGroup, index int) {
+	source := g.tabs[index]
 	d := source.diff
 	d.followIndex = false
 	target := diffTarget{path: d.diffPath, repository: d.diffRepository, staged: !d.diffStaged}
-	for i, t := range m.tabs {
+	for i, t := range g.tabs {
 		if t.diff == nil || !t.diff.matches(target) {
 			continue
 		}
-		active := index == m.activeTab
-		m.tabs[i].preview = t.preview && source.preview
-		m.removeTabAt(index)
+		active := index == g.activeTab
+		g.tabs[i].preview = t.preview && source.preview
+		m.removeGroupTab(g, index)
 		if active {
 			if i > index {
 				i--
 			}
-			m.selectTab(i)
+			if g == m.editorGroup {
+				m.selectTab(i)
+			} else {
+				g.activeTab = i
+			}
 		}
 		return
 	}

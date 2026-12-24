@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"charm.land/bubbles/v2/key"
@@ -66,7 +67,7 @@ type tab struct {
 	image      *imageState
 
 	vim              editor.Vim
-	doc              *editor.Document
+	doc              *editor.View
 	diff             *diffState
 	reloadSeq        uint64
 	diskNotice       string
@@ -131,7 +132,20 @@ type statusFeedbackExpiredMsg struct{ feedback *statusFeedback }
 
 type tickMsg time.Time
 
+// Model binds workspace state to the focused editor group. Rendering or
+// scrolling a sibling uses a separate binding to the same workspace.
 type Model struct {
+	*workbenchState
+	*editorGroup
+	*diffState
+	inactiveGroup bool
+	sidebar       bool
+	flash         *flashState
+}
+
+type workbenchState struct {
+	grid, resizingGroup            *editorGrid
+	compactGroups                  bool
 	workbenchKeymap                *workbenchKeymap
 	findWidget                     findWidgetState
 	navigationState                navigationState
@@ -141,7 +155,6 @@ type Model struct {
 	explorerYankPath               string
 	renamePath                     string
 	renameInProgress               *explorerRename
-	flash                          *flashState
 	pathCompletion                 *pathCompletion
 	vimRegister                    editor.VimRegisterValue
 	vimDisabled                    bool
@@ -188,7 +201,7 @@ type Model struct {
 	nerd                    bool
 	section                 section
 	editorOnly              bool
-	sidebar, sidebarVisible bool
+	sidebarVisible          bool
 	sidebarWidth            int
 	sidebarRight            bool
 	sidebarHidden           bool
@@ -201,7 +214,7 @@ type Model struct {
 	minimapRaster           *minimapRaster
 	minimapPending          *minimapRaster
 	minimapRefresh          *minimapRefresh
-	textDrag                *editor.Document
+	textDrag                *editor.View
 	diffDrag                *diffState
 	inputDrag               *inputDrag
 	snapshot                gitservice.Snapshot
@@ -220,7 +233,6 @@ type Model struct {
 	loading, busy           bool
 	remoteProgress          *remoteProgress
 	operationProgress       string
-	*diffState              // Bound to the active diff tab; documents use emptyDiff.
 	emptyDiff               *diffState
 	split                   bool
 	lastFileRepository      string
@@ -241,8 +253,6 @@ type Model struct {
 	pullRequestReviews      map[string]*pullRequestReview
 	pendingSession          *config.Session
 	filePositionStore       *config.FilePositionStore
-	tabs                    []tab
-	activeTab               int
 	languagePath            string
 	languageInfo            highlight.LanguageInfo
 	notice                  string
@@ -269,8 +279,7 @@ type Model struct {
 	treeSeq                 int
 	changeFilePositionSeq   int
 	revealPath              string
-	tabStart                int
-	closeQueue              []*editor.Document
+	closeQueue              []*editor.View
 	textClick               textClick
 	lastClickKey            string
 	lastClickTime           time.Time
@@ -306,7 +315,18 @@ func newModel(ctx context.Context, repo *gitservice.Repository, nerd, editorOnly
 	ctx, cancel := context.WithCancel(ctx)
 	input := newInput()
 	dark, light := theme.Builtin(theme.DefaultDarkID), theme.Builtin(theme.DefaultLightID)
-	m := &Model{displayLanguage: i18n.English, cellWidth: 8, cellHeight: 16, colors: dark.Palette(), colorTheme: dark, darkTheme: dark, lightTheme: light, ctx: ctx, cancel: cancel, repo: repo, width: 120, height: 36, nerd: nerd, editorOnly: editorOnly, sidebar: !editorOnly, sidebarVisible: !editorOnly, split: true, diffState: newDiffState(), input: input, activeTab: -1, notice: "Loading repository…"}
+	m := &Model{
+		editorGroup: &editorGroup{activeTab: -1},
+		diffState:   newDiffState(),
+		sidebar:     !editorOnly,
+		workbenchState: &workbenchState{
+			displayLanguage: i18n.English, cellWidth: 8, cellHeight: 16,
+			colors: dark.Palette(), colorTheme: dark, darkTheme: dark, lightTheme: light,
+			ctx: ctx, cancel: cancel, repo: repo, width: 120, height: 36,
+			nerd: nerd, editorOnly: editorOnly, sidebarVisible: !editorOnly, split: true,
+			input: input, notice: "Loading repository…",
+		},
+	}
 	m.statusBarStyle = statusBarStandard
 	m.minimapEnabled = true
 	m.gitUnavailable = !editorOnly && !repo.DiscoveryPending() && !gitservice.Available()
@@ -571,14 +591,8 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 	if key, ok := msg.(tea.KeyPressMsg); ok && key.Mod.Contains(tea.ModCtrl) && key.String() == "ctrl+[" {
 		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
 	}
-	beforeDocument := m.document()
-	beforeText := ""
-	beforeSearchSeq := m.search.seq
-	if beforeDocument != nil {
-		beforeText = beforeDocument.Text
-	}
 	_, motion := msg.(tea.MouseMotionMsg)
-	m.hoverOnly = motion && !m.resizingSidebar && !m.welcomeOrbit.dragging &&
+	m.hoverOnly = motion && m.resizingGroup == nil && !m.resizingSidebar && !m.welcomeOrbit.dragging &&
 		m.textDrag == nil && m.diffDrag == nil && m.inputDrag == nil && m.imagePan == nil && m.minimapDrag == nil
 	_, wheel := msg.(tea.MouseWheelMsg)
 	var scrolled scrollRegion
@@ -615,14 +629,8 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		if m.keepEditedTabs() {
 			scrolled = 0
 		}
-		if beforeDocument != nil && m.search.seq == beforeSearchSeq {
-			after := m.document()
-			changed := beforeDocument.Text != beforeText || after != nil && after.Path == beforeDocument.Path && after.Text != beforeText
-			if changed {
-				if cmd := m.refreshWorkspaceSearch(); cmd != nil {
-					next = tea.Batch(next, cmd)
-				}
-			}
+		if m.search.workspaceDirty && m.section == search && m.sidebarVisible {
+			next = tea.Batch(next, m.refreshWorkspaceSearch())
 		}
 		if !m.hoverOnly {
 			previousHistory := m.fileHistory
@@ -682,6 +690,9 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			}
 		}
 		// Scheduling highlights doesn't change any region until work returns.
+		if !m.hoverOnly && m.grid != nil {
+			next = tea.Batch(next, m.syncOtherGroups())
+		}
 		if cmd := m.scheduleHighlight(); cmd != nil {
 			if next == nil {
 				next = cmd
@@ -738,11 +749,11 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			width := m.editorWidth()
 			m.cellWidth, m.cellHeight = msg.Width, msg.Height
 			m.resizeIfEditorWidthChanged(width)
-			for i := range m.tabs {
-				if im := m.tabs[i].image; im != nil {
+			for t := range m.allTabs {
+				if im := t.image; im != nil {
 					im.rows = nil
 				}
-				if d := m.tabs[i].diff; d != nil && d.images != nil {
+				if d := t.diff; d != nil && d.images != nil {
 					for _, im := range d.images.sides {
 						if im != nil {
 							im.rows = nil
@@ -801,7 +812,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 	case imageRasterResult:
 		m.finishImageRaster(msg)
 	case fileReloadMsg:
-		m.finishReload(msg)
+		return m, m.finishReload(msg)
 	case editorDiffMsg:
 		m.finishEditorDiff(msg)
 	case minimapRasterResult:
@@ -825,6 +836,14 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			d.diffSyntax = msg.spans
 		}
 	case tea.MouseMotionMsg:
+		if m.resizingGroup != nil {
+			if msg.Button == tea.MouseLeft {
+				m.dragGroup(msg.X, msg.Y)
+			} else {
+				m.resizingGroup = nil
+			}
+			return m, nil
+		}
 		if m.minimapDrag != nil {
 			if msg.Button == tea.MouseLeft {
 				m.dragMinimap(msg.Y)
@@ -863,6 +882,11 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			}
 		}
 	case tea.MouseReleaseMsg:
+		if m.resizingGroup != nil {
+			m.dragGroup(msg.X, msg.Y)
+			m.resizingGroup = nil
+			return m, nil
+		}
 		if m.minimapDrag != nil {
 			if msg.Button == tea.MouseLeft || msg.Button == tea.MouseNone {
 				m.dragMinimap(msg.Y)
@@ -897,6 +921,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 	case tea.FocusMsg:
 		m.terminalBlurred = false
 	case tea.BlurMsg:
+		m.resizingGroup = nil
 		m.terminalBlurred = true
 		m.welcomeOrbit.dragging = false
 		m.cancelLeader()
@@ -1005,7 +1030,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		}
 		m.loading = false
 		if msg.err != nil {
-			for _, tab := range m.tabs {
+			for tab := range m.allTabs {
 				if d := tab.diff; d != nil && d.waitingForSnapshot {
 					d.diffLoading = false
 				}
@@ -1027,7 +1052,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		}
 		remoteAdded := (previous.NoRepository || previous.Branch != "") && len(previous.Remotes) == 0 && len(m.snapshot.Remotes) > 0
 		commands := []tea.Cmd{m.refreshPullRequests(m.section == pullRequests && remoteAdded), m.restoreSession()}
-		for _, tab := range m.tabs {
+		for tab := range m.allTabs {
 			if d := tab.diff; d != nil && d.waitingForSnapshot {
 				commands = append(commands, m.loadRestoredWorktreeDiff(d))
 			}
@@ -1113,6 +1138,18 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			return m, m.clickModal(msg)
 		}
 		m.resizingSidebar = false
+		m.resizingGroup = nil
+		if n := m.gridAt(msg.X, msg.Y); n != nil {
+			if n.group == nil {
+				if msg.Button == tea.MouseLeft {
+					m.resizingGroup = n
+				}
+				return m, nil
+			}
+			if n.group != m.editorGroup {
+				m.focusGroup(n.group)
+			}
+		}
 		if msg.Button == tea.MouseRight {
 			return m, m.openContextMenu(msg.X, msg.Y)
 		}
@@ -1126,15 +1163,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		}
 		return m, m.click(msg)
 	case tea.MouseWheelMsg:
-		// These text and sidebar scroll paths only move their own viewport.
-		// Dismissing transient UI or preparing another frame's work can affect
-		// more regions and requires a full refresh.
-		editing := m.editing()
-		textDiff := !editing && m.diffOpen && m.images == nil
-		localScroll := (editing || textDiff) && !m.mainShowsSidebar() && m.modal == "" &&
-			m.contextMenu == nil && m.pathCompletion == nil && m.flash == nil
-		// An inline image can update the editor layout during maintenance.
-		stableText := localScroll && (!editing || m.tabs[m.activeTab].markdownImages == nil)
+		transient := m.pathCompletion != nil || m.flash != nil
 		m.pathCompletion = nil
 		m.cancelFlash()
 		if m.modal != "" {
@@ -1143,86 +1172,21 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			}
 			return m, nil
 		}
-		if m.currentImage() != nil && m.imageContentAt(msg.X, msg.Y) {
-			if msg.Button == tea.MouseWheelUp {
-				m.zoomImage(1.2, msg.X, msg.Y)
-			} else if msg.Button == tea.MouseWheelDown {
-				m.zoomImage(1/1.2, msg.X, msg.Y)
-			}
-			return m, nil
-		}
-		if msg.Button == tea.MouseWheelLeft || msg.Button == tea.MouseWheelRight ||
-			msg.Mod.Contains(tea.ModShift) && (msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown) {
-			if !m.sidebarAt(msg.X) && !m.minimapAt(msg.X, msg.Y) {
-				delta := 3
-				if msg.Button == tea.MouseWheelLeft || msg.Button == tea.MouseWheelUp {
-					delta = -delta
-				}
-				changed := m.scrollHorizontal(delta)
-				if localScroll {
-					scrolled = scrollEditor
-					if textDiff {
-						scrolled = scrollDiff
-					}
-					if stableText && !changed {
-						scrolled = scrollUnchanged
-					}
-				}
-			} else if stableText {
-				scrolled = scrollUnchanged
-			}
-			return m, nil
-		}
-		if msg.Button != tea.MouseWheelUp && msg.Button != tea.MouseWheelDown {
-			return m, nil
-		}
-		if m.sidebarAt(msg.X) {
-			delta := 3
-			if msg.Button == tea.MouseWheelUp {
-				delta = -3
-			}
-			if stableText {
-				scrolled = scrollUnchanged
-			}
-			l := m.sidebarList()
-			if panel, ok := m.explorerPanelAt(msg.Y); ok {
-				l = panel.list
-			}
-			if l.count > 0 && msg.Y >= l.start && msg.Y < l.start+l.height {
-				top := *l.top
-				*l.top += delta
-				l.clampScroll()
-				if stableText && *l.top != top {
-					scrolled = scrollSidebar
-				}
-			}
-		} else if editing {
-			delta := 3
-			if msg.Button == tea.MouseWheelUp {
-				delta = -3
-			}
-			t := &m.tabs[m.activeTab]
-			top := t.editorDisplayTop()
-			t.setEditorDisplayTop(top + delta)
-			m.clampEditorScroll(t)
-			if localScroll {
-				scrolled = scrollEditor
-				if stableText && t.editorDisplayTop() == top {
-					scrolled = scrollUnchanged
-				}
-			}
-		} else {
-			top := m.viewport.YOffset()
+		if n := m.gridAt(msg.X, msg.Y); n != nil && n.group != m.editorGroup {
 			var cmd tea.Cmd
-			m.viewport, cmd = m.viewport.Update(msg)
-			if localScroll {
-				scrolled = scrollDiff
-				if m.viewport.YOffset() == top {
-					scrolled = scrollUnchanged
-				}
+			if n.group != nil {
+				_, cmd = m.forGroup(n.group).scrollAt(msg)
 			}
 			return m, cmd
 		}
+		region, cmd := m.scrollAt(msg)
+		// Only the focused pane has a frame cache. Dismissing a popup,
+		// or changing image geometry, may invalidate more than one region.
+		if !transient && !m.mainShowsSidebar() &&
+			(m.editing() && m.tabs[m.activeTab].markdownImages == nil || m.diffOpen && m.images == nil) {
+			scrolled = region
+		}
+		return m, cmd
 	case tea.KeyPressMsg:
 		m.welcomeOrbit.dragging = false
 		return m, m.key(msg)
@@ -1381,11 +1345,11 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (m *Model) document() *editor.Document {
-	if m.activeTab < 0 || m.activeTab >= len(m.tabs) {
-		return nil
+func (m *Model) document() *editor.View {
+	if t := m.activeEditorTab(); t != nil {
+		return t.doc
 	}
-	return m.tabs[m.activeTab].doc
+	return nil
 }
 
 func (m *Model) save() tea.Cmd { return m.saveEditor(false) }
@@ -1418,7 +1382,7 @@ func (m *Model) saveEditor(closeAfter bool) tea.Cmd {
 	return refresh
 }
 
-func (m *Model) saveDocument(d *editor.Document) error {
+func (m *Model) saveDocument(d *editor.View) error {
 	wasNew := d.NewFile()
 	var err error
 	if m.preferencesStore != nil {
@@ -1429,11 +1393,10 @@ func (m *Model) saveDocument(d *editor.Document) error {
 	if err != nil {
 		return err
 	}
-	for i := range m.tabs {
-		if t := &m.tabs[i]; t.doc == d {
+	for t := range m.allTabs {
+		if t.doc != nil && t.doc.Document == d.Document {
 			t.reloadSeq++
 			t.diskNotice, t.reloadWhenClean = "", false
-			break
 		}
 	}
 	m.invalidateWorktreeDiffs(d.Path)
@@ -1443,50 +1406,59 @@ func (m *Model) saveDocument(d *editor.Document) error {
 	return nil
 }
 
+func (m *Model) reloadView(t *tab, fresh *editor.View) {
+	line, col := t.doc.Position()
+	t.clearHighlight()
+	// A reload replaces the file snapshot. Preserve the view's identity for
+	// tab commands and pending close confirmations.
+	t.doc.Document = fresh.Document
+	t.doc.OnChange = m.documentChanged
+	t.doc.SetPosition(line, col)
+	t.vim.CancelPending()
+	if t.vim.VisualMode {
+		t.vim.Reset(t.doc)
+	}
+}
+
 func (m *Model) reloadCleanTabs() {
-	var kept []tab
-	newActive := -1
-	for i, t := range m.tabs {
-		wasActive := i == m.activeTab
-		if t.image != nil && t.image.HasPixels() {
-			fresh, err := imagepreview.Open(m.ctx, t.image.Path)
-			if err != nil {
-				m.notice = m.tr(err.Error())
-			} else {
-				t.diskNotice = ""
-				if !fresh.SameContent(t.image.Image) {
-					t.image.replacePixels(fresh)
+	opened := make(map[*editor.Document]*editor.View)
+	for _, g := range slices.Collect(m.allGroups) {
+		for i := len(g.tabs) - 1; i >= 0; i-- {
+			t := &g.tabs[i]
+			if t.image != nil && t.image.HasPixels() {
+				fresh, err := imagepreview.Open(m.ctx, t.image.Path)
+				if err != nil {
+					m.notice = m.tr(err.Error())
+				} else {
+					t.diskNotice = ""
+					if !fresh.SameContent(t.image.Image) {
+						t.image.replacePixels(fresh)
+					}
 				}
 			}
-		}
-		if t.doc != nil && !t.doc.Dirty() {
-			t.clearHighlight()
-			d, err := editor.Open(t.doc.Path)
-			if err != nil {
-				m.notice = m.tr("Closed %s: %s", filepath.Base(t.doc.Path), m.tr(err.Error()))
-				continue
+			if t.doc != nil && !t.doc.Dirty() {
+				d := opened[t.doc.Document]
+				if d == nil {
+					var err error
+					d, err = editor.Open(t.doc.Path)
+					if err != nil {
+						m.notice = m.tr("Closed %s: %s", filepath.Base(t.doc.Path), m.tr(err.Error()))
+						m.removeGroupTab(g, i)
+						continue
+					}
+					opened[t.doc.Document] = d
+				}
+				m.reloadView(t, d)
+				t.diskNotice, t.reloadWhenClean = "", false
 			}
-			line, col := t.doc.Position()
-			d.SetPosition(line, col)
-			t.doc = d
-			t.diskNotice, t.reloadWhenClean = "", false
 		}
-		if wasActive {
-			newActive = len(kept)
-		}
-		kept = append(kept, t)
-	}
-	m.tabs = kept
-	m.activeTab = newActive
-	if m.activeTab < 0 && len(kept) > 0 {
-		m.activeTab = 0
 	}
 	if image := m.currentImage(); image != nil && !image.HasPixels() {
 		im := m.tabs[m.activeTab].image
 		im.renderErr, im.rows = nil, nil
 	}
 	m.trimImageTabs()
-	if len(kept) == 0 {
+	if len(m.tabs) == 0 {
 		m.diffState = m.emptyDiff
 	} else {
 		m.selectTab(m.activeTab)

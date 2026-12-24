@@ -199,8 +199,11 @@ In Normal mode, press `:`, type the command, then press `Enter`.
 | Command | Action |
 | --- | --- |
 | `:w` / `:w!` | Save the current file |
-| `:q` | Close the current editor if it has no unsaved changes |
-| `:q!` | Close the current editor and discard its unsaved changes |
+| `:vs` / `:vsplit` | Split the current editor to the right |
+| `:sp` / `:split` | Split the current editor below |
+| `:on` / `:only` | Join all editor groups and keep each distinct file open |
+| `:q` | Close the current view unless it is the last view of an unsaved file |
+| `:q!` | Close the current view and discard unsaved changes only if it is the last view |
 | `:wq` / `:wq!` | Save the current file and close its editor |
 
 Save commands with `!` still check for read-only files and changes on disk. To open a file named after one of these commands, prefix its name with `./`. In single-file mode, closing the last tab exits VL.

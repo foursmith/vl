@@ -139,7 +139,7 @@ func TestMinimapAndEditorGutterShowTheSameGitChanges(t *testing.T) {
 	d := m.document()
 	state := &m.tabs[m.activeTab].editorDiff
 	drain(t, m, m.scheduleEditorDiff())
-	if got := state.mark(d, 0, len(d.Lines())); got != '~' {
+	if got := state.mark(d.Document, 0, len(d.Lines())); got != '~' {
 		t.Fatalf("editor gutter before enabling minimap = %q, want ~", got)
 	}
 	m.kittySupported = true

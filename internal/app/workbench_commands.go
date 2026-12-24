@@ -48,6 +48,11 @@ const (
 	commandContextMenu     commandID = "workbench.openContextMenu"
 	commandPreviousTab     commandID = "editor.previousTab"
 	commandNextTab         commandID = "editor.nextTab"
+	commandSplitRight      commandID = "editor.splitRight"
+	commandSplitDown       commandID = "editor.splitDown"
+	commandNextGroup       commandID = "editor.focusNextGroup"
+	commandPreviousGroup   commandID = "editor.focusPreviousGroup"
+	commandJoinGroups      commandID = "editor.joinGroups"
 	commandSaveAndClose    commandID = "file.saveAndClose"
 
 	commandPreviousHunk        commandID = "diff.previousHunk"
@@ -151,6 +156,22 @@ func (m *Model) executeCommand(id commandID, tabKey string) tea.Cmd {
 		}
 	case commandContextMenu:
 		return m.openFocusedContextMenu()
+	case commandSplitRight, commandSplitDown:
+		if id == commandSplitRight && tabKey == "" && m.explorerTreeFocused() {
+			if entry := m.current(); entry != nil && entry.file != "" {
+				return m.openSideEntry(*entry)
+			}
+			return nil
+		}
+		if i, ok := m.commandTabIndex(tabKey); ok {
+			return m.splitEditor(i, id == commandSplitDown)
+		}
+	case commandNextGroup:
+		m.focusGroup(m.adjacentGroup(1))
+	case commandPreviousGroup:
+		m.focusGroup(m.adjacentGroup(-1))
+	case commandJoinGroups:
+		m.joinGroups()
 	case commandPreviousTab:
 		m.selectAdjacentTab(-1)
 	case commandNextTab:

@@ -210,6 +210,22 @@ func (m *Model) hoverHint() string {
 			}
 		}
 	}
+	if m.modal == "" && m.contextMenu == nil {
+		if n := m.gridAt(m.hoverX, m.hoverY); m.resizingGroup != nil || n != nil && n.group == nil {
+			return m.tr("Drag to resize editor groups")
+		}
+		if m.hoverY == m.mainY() && m.hoverX >= m.mainX()+m.mainWidth()-m.splitButtonWidth() && m.hoverX < m.mainX()+m.mainWidth() {
+			right := m.tr("Split Right")
+			if key := m.commandShortcutHint(commandSplitRight); key != "" && !m.explorerTreeFocused() {
+				right += " · " + key
+			}
+			down := m.commandShortcutHint(commandSplitDown)
+			if down == "" {
+				down = m.tr("Alt+Click")
+			}
+			return right + "   " + m.tr("Split Down") + " · " + down
+		}
+	}
 	if m.resizingSidebar || m.sidebarDividerAt(m.hoverX, m.hoverY) {
 		return m.tr("Drag to resize sidebar")
 	}

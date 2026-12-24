@@ -13,7 +13,7 @@ import (
 )
 
 type pathCompletion struct {
-	doc      *editor.Document
+	doc      *editor.View
 	text     string
 	cursor   int
 	dir      string
@@ -61,7 +61,7 @@ func pathDelimiter(r rune) bool {
 	return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune("\"'`<>()[]{}=,;|&", r)
 }
 
-func (m *Model) pathCompletionDocument() *editor.Document {
+func (m *Model) pathCompletionDocument() *editor.View {
 	if !m.editing() || m.sidebar || m.modal != "" || m.contextMenu != nil || m.fileFindFocused() ||
 		!m.textInserting() {
 		return nil
@@ -213,7 +213,7 @@ func (m *Model) pathCompletionOverlay(base []string, cursor *tea.Cursor) []strin
 }
 
 func (m *Model) pathCompletionRows(cursorY, matches int) (y, count int) {
-	above, below := cursorY-m.contentRow(), m.bodyHeight()-cursorY-1
+	above, below := cursorY-m.contentRow(), m.mainBottom()-cursorY-1
 	count = min(6, matches)
 	if below < count && above > below {
 		count = min(count, above)

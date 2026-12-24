@@ -33,7 +33,7 @@ type vimRecording struct {
 	flash             *vimFlashEdit
 }
 
-func (r *vimRecording) beginInsert(d *Document) {
+func (r *vimRecording) beginInsert(d *View) {
 	r.inserting = true
 	r.insertText = d.Text
 	r.insertAnchor = d.Cursor
@@ -46,7 +46,7 @@ func repeatableInsertKey(key string) bool {
 	}
 	return !strings.HasPrefix(key, "alt+") && (!strings.HasPrefix(key, "ctrl+") || key == "ctrl+s")
 }
-func (v *Vim) finishRecording(d *Document) {
+func (v *Vim) finishRecording(d *View) {
 	recording := v.record
 	v.record = nil
 	if recording == nil || recording.unsafe || recording.before == d.Text {
@@ -87,7 +87,7 @@ func insertDifference(before, after string, anchor int) *vimInsertEdit {
 	}
 	return &vimInsertEdit{before: anchorIndex - prefix, remove: len(old) - prefix - suffix, text: strings.Join(current[prefix:len(current)-suffix], "")}
 }
-func (v *Vim) repeatSelection(d *Document) *vimSelection {
+func (v *Vim) repeatSelection(d *View) *vimSelection {
 	if !v.VisualMode {
 		return nil
 	}
@@ -104,14 +104,14 @@ func (v *Vim) repeatSelection(d *Document) *vimSelection {
 	}
 	return shape
 }
-func (v *Vim) selectForRepeat(d *Document, shape *vimSelection) {
+func (v *Vim) selectForRepeat(d *View, shape *vimSelection) {
 	if shape == nil {
 		return
 	}
 	v.startVisual(d, shape.linewise)
 	if shape.linewise {
 		row, col := d.Position()
-		d.SetPosition(row+shape.size-1, col)
+		d.MoveTo(row+shape.size-1, col)
 	} else {
 		for i := 1; i < shape.size; i++ {
 			d.Cursor = d.next(d.Cursor)
@@ -119,7 +119,7 @@ func (v *Vim) selectForRepeat(d *Document, shape *vimSelection) {
 	}
 	v.SyncVisual(d)
 }
-func (v *Vim) repeatChange(d *Document, count int) VimRegisterValue {
+func (v *Vim) repeatChange(d *View, count int) VimRegisterValue {
 	change := v.lastChange
 	if change == nil {
 		return VimRegisterValue{}
@@ -187,7 +187,7 @@ func (v *Vim) TakePutCount() int {
 }
 
 // Put applies the same insertion and repeat rules to any register source.
-func (v *Vim) Put(d *Document, value VimRegisterValue, after bool, count int) {
+func (v *Vim) Put(d *View, value VimRegisterValue, after bool, count int) {
 	if d.ReadOnly || value.Text == "" || count < 1 {
 		return
 	}

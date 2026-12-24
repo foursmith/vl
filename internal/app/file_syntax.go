@@ -77,8 +77,7 @@ func (m *Model) setFileSyntax(record string, language highlight.LanguageInfo) {
 		m.notice = m.tr("Save syntax highlighting: %s", err.Error())
 		return
 	}
-	for i := range m.tabs {
-		t := &m.tabs[i]
+	for t := range m.allTabs {
 		if t.syntaxRecord != record || t.syntax == language {
 			continue
 		}

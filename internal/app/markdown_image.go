@@ -211,8 +211,7 @@ func (cache *markdownImageCache) remainingPixels() int {
 }
 
 func (m *Model) finishMarkdownImage(msg markdownImageLoadedMsg) {
-	for i := range m.tabs {
-		t := &m.tabs[i]
+	for t := range m.allTabs {
 		cache := t.markdownImages
 		if cache == nil || cache != msg.cache || cache.job != msg.job {
 			continue
@@ -230,15 +229,14 @@ func (m *Model) finishMarkdownImage(msg markdownImageLoadedMsg) {
 		if !added {
 			return
 		}
-		m.updateMarkdownImageRows(i)
+		m.updateMarkdownImageRows(t)
 		return
 	}
 }
 
-func (m *Model) updateMarkdownImageRows(index int) {
-	t := &m.tabs[index]
+func (m *Model) updateMarkdownImageRows(t *tab) {
 	t.markdownImages.key = markdownImageLayoutKey{}
-	if index == m.activeTab && m.editing() {
+	if t == m.activeEditorTab() && m.editing() {
 		line, column := t.doc.Position()
 		row, _ := t.editorCaret(line, column)
 		y := row - t.editorDisplayTop()

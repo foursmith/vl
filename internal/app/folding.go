@@ -160,8 +160,11 @@ func (m *Model) moveAcrossFolds(before int) {
 		return
 	}
 	after, col := t.doc.Position()
-	t.doc.SetPosition(t.sourceRow(t.visibleRow(before)+after-before), col)
+	row := t.sourceRow(t.visibleRow(before) + after - before)
 	if t.vim.VisualMode {
+		t.doc.MoveTo(row, col)
 		t.vim.SyncVisual(t.doc)
+	} else {
+		t.doc.SetPosition(row, col)
 	}
 }

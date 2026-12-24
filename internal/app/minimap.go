@@ -22,13 +22,13 @@ const (
 )
 
 type minimapDrag struct {
-	doc    *editor.Document
+	doc    *editor.View
 	y, top int
 }
 
 func (m *Model) editorWidth() int {
 	width := m.mainWidth()
-	if m.minimapEnabled && !m.monochrome &&
+	if m.minimapEnabled && !m.inactiveGroup && !m.monochrome &&
 		width >= minimapMinMainWidth && m.height >= 8 && m.editing() {
 		return width - 1 - m.minimapColumns()
 	}
@@ -50,7 +50,7 @@ func (m *Model) resizeIfEditorWidthChanged(before int) {
 
 func (m *Model) minimapAt(x, y int) bool {
 	return x >= m.mainX()+m.editorWidth() && x < m.mainX()+m.mainWidth() &&
-		y >= m.contentRow() && y < m.bodyHeight()
+		y >= m.contentRow() && y < m.mainBottom()
 }
 
 type minimapLayout struct {

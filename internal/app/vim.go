@@ -20,8 +20,7 @@ func (m *Model) setVimDisabled(disabled bool) {
 	m.cancelLeader()
 	m.pathCompletion = nil
 	m.renderFrame = frameCache{}
-	for i := range m.tabs {
-		t := &m.tabs[i]
+	for t := range m.allTabs {
 		t.verticalGoal = editorVerticalGoal{}
 		d := t.doc
 		if d == nil && t.diff != nil {
@@ -55,6 +54,12 @@ func (m *Model) quickVimCommand(query string) action {
 	switch strings.TrimSpace(query) {
 	case ":w", ":w!":
 		label, run = "Save", m.save
+	case ":vs", ":vsplit":
+		label, run = "Split Right", func() tea.Cmd { return m.splitEditor(m.activeTab, false) }
+	case ":sp", ":split":
+		label, run = "Split Down", func() tea.Cmd { return m.splitEditor(m.activeTab, true) }
+	case ":only", ":on":
+		label, run = "Join All Editor Groups", func() tea.Cmd { m.joinGroups(); return nil }
 	case ":q":
 		label, run = "Close Editor", func() tea.Cmd { return m.vimQuit(false) }
 	case ":q!":
@@ -68,10 +73,11 @@ func (m *Model) quickVimCommand(query string) action {
 }
 
 func (m *Model) vimQuit(discard bool) tea.Cmd {
-	if m.activeTab < 0 || m.activeTab >= len(m.tabs) {
+	t := m.activeEditorTab()
+	if t == nil {
 		return m.quit()
 	}
-	if !discard && m.tabs[m.activeTab].dirty() {
+	if !discard && t.dirty() && !m.sharedDocument(t.doc) {
 		m.notice = m.tr("Unsaved changes. Use :wq to save or :q! to discard.")
 		return nil
 	}
@@ -80,7 +86,8 @@ func (m *Model) vimQuit(discard bool) tea.Cmd {
 }
 
 func (m *Model) vimRegisterPending() bool {
-	return m.activeTab >= 0 && m.activeTab < len(m.tabs) && m.tabs[m.activeTab].vim.RegisterPending()
+	t := m.activeEditorTab()
+	return t != nil && t.vim.RegisterPending()
 }
 
 func (m *Model) vimKey(k string) (bool, tea.Cmd) {
@@ -166,7 +173,7 @@ func (m *Model) storeVimRegister(value editor.VimRegisterValue, register editor.
 	return nil
 }
 
-func (m *Model) vimClipboardPut(d *editor.Document, after bool, count int) tea.Cmd {
+func (m *Model) vimClipboardPut(d *editor.View, after bool, count int) tea.Cmd {
 	if !m.editableDocumentFocused(d) {
 		return nil
 	}

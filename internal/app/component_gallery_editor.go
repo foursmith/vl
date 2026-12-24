@@ -16,10 +16,8 @@ export { iconPath };
 `
 
 func initGalleryPathCompletion(m *Model) {
-	document := &editor.Document{
-		Path:   "toolbar.ts",
-		Buffer: editor.Buffer{Text: galleryPathSource, Anchor: -1},
-	}
+	document := editor.NewView(galleryPathSource)
+	document.Path = "toolbar.ts"
 	document.SetPosition(0, strings.Index(galleryPathSource, "icons/")+len("icons/"))
 	m.tabs = []tab{{doc: document, vim: editor.Vim{InsertMode: true}}}
 	m.activeTab = 0

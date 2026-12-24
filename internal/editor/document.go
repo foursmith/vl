@@ -16,6 +16,7 @@ const MaxFileSize = 4 << 20
 // Document adds file encoding, save state, and persistent undo to a text buffer.
 type Document struct {
 	Buffer
+	OnChange            func(source *View, change TextChange)
 	Path                string
 	saved               []byte
 	savedText           string
@@ -26,7 +27,7 @@ type Document struct {
 }
 
 // OpenOrNew opens a text file or prepares an empty buffer for a new path.
-func OpenOrNew(path string) (*Document, error) {
+func OpenOrNew(path string) (*View, error) {
 	d, err := Open(path)
 	if !errors.Is(err, os.ErrNotExist) {
 		return d, err
@@ -37,10 +38,10 @@ func OpenOrNew(path string) (*Document, error) {
 	if parent, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
 		path = filepath.Join(parent, filepath.Base(path))
 	}
-	return &Document{Buffer: Buffer{Anchor: -1}, Path: path, newFile: true}, nil
+	return (&Document{Path: path, newFile: true}).NewView(), nil
 }
 
-func Open(path string) (*Document, error) {
+func Open(path string) (*View, error) {
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return nil, err
@@ -79,7 +80,7 @@ func Open(path string) (*Document, error) {
 	}
 	text := strings.TrimPrefix(string(normalized), "\xef\xbb\xbf")
 	d := &Document{
-		Buffer: Buffer{Text: text, Anchor: -1},
+		Buffer: Buffer{Text: text},
 		Path:   real,
 		saved:  data,
 		CRLF:   bytes.Contains(data, []byte("\r\n")),
@@ -90,7 +91,7 @@ func Open(path string) (*Document, error) {
 		return readUndoHistory(real, data, text)
 	}
 	d.savedText, d.savedCRLF, d.savedBOM = d.Text, d.CRLF, d.BOM
-	return d, nil
+	return d.NewView(), nil
 }
 
 // EncodedSize reports the on-disk size for text with this document's file format.
@@ -138,19 +139,30 @@ func (d *Document) Save() error {
 }
 
 // SaveWorkspaceEdit makes the replacement the buffer's new undo baseline.
-func (d *Document) SaveWorkspaceEdit(text string) error {
+func (d *View) SaveWorkspaceEdit(edits []TextEdit) error {
+	text := d.WorkspaceText(edits)
 	data := d.encode(text)
 	if err := d.writeFile(data); err != nil {
 		return err
 	}
+	var change TextChange
 	if text != d.Text {
 		// Existing snapshots would also undo the workspace replacement.
 		d.EndEditGroup()
 		d.undo, d.redo = nil, nil
 		d.readHistory = nil
+		// Unopened workspace files have no selection or sibling views to
+		// update. Avoid allocating a span per match and indexing those files.
+		if d.OnChange != nil || d.Cursor != 0 || d.Anchor >= 0 {
+			change = d.textChange(edits)
+		}
+		d.Text = text
 	}
-	d.Text = text
 	d.markSaved(data)
+	if len(change.spans) > 0 {
+		d.TrackEdit(change)
+		d.notify(change)
+	}
 	return nil
 }
 

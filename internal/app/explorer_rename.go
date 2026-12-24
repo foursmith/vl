@@ -68,13 +68,15 @@ func (m *Model) renameEntry(source, name string) tea.Cmd {
 	if source == destination {
 		return nil
 	}
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		if t.diff != nil {
 			continue
 		}
 		path := t.path()
 		if relative, ok := renameDescendant(move.from, info, path); ok {
-			move.tabs[path] = filepath.Join(move.to, relative)
+			dest := filepath.Join(move.to, relative)
+			// Other views of the same document will already see the renamed path.
+			move.tabs[path], move.tabs[dest] = dest, dest
 		} else if coversPath(move.to, path) {
 			m.notice = m.tr("Close the tab using the new path before renaming")
 			return nil
@@ -153,8 +155,7 @@ func (m *Model) finishExplorerRename(move *explorerRename) tea.Cmd {
 		}
 	}
 	m.explorerYankPath = move.retargetPath(m.explorerYankPath)
-	for i := range m.tabs {
-		t := &m.tabs[i]
+	for t := range m.allTabs {
 		if t.diff != nil {
 			continue
 		}
@@ -175,7 +176,7 @@ func (m *Model) finishExplorerRename(move *explorerRename) tea.Cmd {
 		t.positionBaseline = nil
 		m.relocateFileSyntax(t)
 		t.syncCodeScopes()
-		if i == m.activeTab {
+		if t == m.activeEditorTab() {
 			m.syncEditorRows(t)
 			m.clampEditorScroll(t)
 		}

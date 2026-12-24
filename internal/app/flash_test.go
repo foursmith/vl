@@ -12,7 +12,7 @@ import (
 func flashModel(t *testing.T, text string) *Model {
 	t.Helper()
 	m := newHoverRenderModel(t)
-	m.tabs = []tab{{doc: &editor.Document{Buffer: editor.Buffer{Text: text, Anchor: -1}}}}
+	m.tabs = []tab{{doc: editor.NewView(text)}}
 	m.activeTab = 0
 	m.sidebar = false
 	m.sidebarVisible = false
@@ -209,7 +209,7 @@ func TestFlashMatchesAcrossVisibleSoftWrapOnly(t *testing.T) {
 	}
 }
 
-func positionAtDoc(d *editor.Document, offset int) (int, int) {
+func positionAtDoc(d *editor.View, offset int) (int, int) {
 	old := d.Cursor
 	d.Cursor = offset
 	row, col := d.Position()

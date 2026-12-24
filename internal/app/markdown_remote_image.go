@@ -110,8 +110,8 @@ func (m *Model) scheduleMarkdownRemoteCache(cache *markdownImageCache, paths []s
 }
 
 func (m *Model) finishMarkdownRemoteCache(msg markdownRemoteCacheMsg) {
-	for i := range m.tabs {
-		cache := m.tabs[i].markdownImages
+	for t := range m.allTabs {
+		cache := t.markdownImages
 		if cache != msg.cache || cache.remoteScan != msg.scan {
 			continue
 		}
@@ -128,7 +128,7 @@ func (m *Model) finishMarkdownRemoteCache(msg markdownRemoteCacheMsg) {
 				state.image = newImageState(im, m.allocateImageID())
 			}
 		}
-		m.updateMarkdownImageRows(i)
+		m.updateMarkdownImageRows(t)
 		return
 	}
 }
@@ -153,8 +153,8 @@ func (m *Model) loadMarkdownRemoteImage(address string) tea.Cmd {
 }
 
 func (m *Model) finishMarkdownRemoteImage(msg markdownRemoteImageMsg) {
-	for i := range m.tabs {
-		cache := m.tabs[i].markdownImages
+	for t := range m.allTabs {
+		cache := t.markdownImages
 		if cache != msg.cache || cache.remote[msg.address] != msg.state {
 			continue
 		}
@@ -167,10 +167,10 @@ func (m *Model) finishMarkdownRemoteImage(msg markdownRemoteImageMsg) {
 		budget := cache.remoteBudget()
 		if budget.take(msg.image) {
 			state.image = newImageState(msg.image, m.allocateImageID())
-			m.updateMarkdownImageRows(i)
+			m.updateMarkdownImageRows(t)
 		} else {
 			state.err = errors.New("preview limit reached")
-			if i == m.activeTab {
+			if t == m.activeEditorTab() {
 				m.notice = m.tr("Markdown image preview limit reached")
 			}
 		}

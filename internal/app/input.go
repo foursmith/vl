@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/foursmith/vl/internal/editor"
 	"strings"
 	"unicode/utf8"
 
@@ -26,9 +27,7 @@ type inputStyles struct {
 }
 
 func newInput() textInput {
-	var input textInput
-	input.buffer.ClearSelection()
-	return input
+	return textInput{buffer: editor.NewView("")}
 }
 
 func (input *textInput) viewport(width int) (left, cells int) {
@@ -58,7 +57,7 @@ func (m *Model) clickInput(input *textInput, area inputArea, x, y int) {
 	input.revision++
 	switch m.countTextClick(input, x, y) {
 	case 2:
-		start, end := m.mouseWordRange(&input.buffer, position)
+		start, end := m.mouseWordRange(input.buffer, position)
 		input.buffer.SelectRange(start, end)
 	case 3:
 		input.buffer.SelectAll()

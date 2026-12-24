@@ -119,12 +119,10 @@ func TestImageReloadOwnershipAndQuickPosition(t *testing.T) {
 	if len(m.tabs) != 1 || m.currentImage() != nil {
 		t.Fatal("late reload reopened image")
 	}
-	m.palette = []action{{id: "picture.png"}}
-	actions, _ := m.quickPositionActions("picture.png:2")
-	if len(actions) != 1 {
-		t.Fatal("missing quick action")
-	}
-	actions[0].run()
+	m.snapshot.Files = []string{"picture.png"}
+	m.openQuickFiles()
+	m.Update(tea.PasteMsg{Content: "picture.png:2"})
+	drain(t, m, press(m, "enter"))
 	if m.currentImage() == nil || m.currentImage() == original {
 		t.Fatal("quick open image failed")
 	}

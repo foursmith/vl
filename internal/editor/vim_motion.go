@@ -22,7 +22,7 @@ func motionKey(key string) string {
 	}
 }
 
-func (v *Vim) firstNonblank(d *Document) {
+func (v *Vim) firstNonblank(d *View) {
 	row, _ := d.Position()
 	text := d.Lines()[row]
 	col := 0
@@ -32,9 +32,9 @@ func (v *Vim) firstNonblank(d *Document) {
 		}
 		col++
 	}
-	d.SetPosition(row, col)
+	d.MoveTo(row, col)
 }
-func (v *Vim) motion(d *Document, key string, count int) bool {
+func (v *Vim) motion(d *View, key string, count int) bool {
 	n := max(1, count)
 	row, _ := d.Position()
 	switch key {
@@ -55,15 +55,15 @@ func (v *Vim) motion(d *Document, key string, count int) bool {
 			direction = "up"
 		}
 		for range n {
-			d.Move(direction, false)
+			d.Move(direction, v.VisualMode)
 		}
 	case "0":
-		d.Move("home", false)
+		d.Move("home", v.VisualMode)
 	case "H", "^":
 		v.firstNonblank(d)
 	case "L", "$":
-		d.SetPosition(row+n-1, 0)
-		d.Move("end", false)
+		d.MoveTo(row+n-1, 0)
+		d.Move("end", v.VisualMode)
 	case "G", "gg":
 		last := len(d.Lines()) - 1
 		if last > 0 && d.Text[len(d.Text)-1] == '\n' {
@@ -73,7 +73,7 @@ func (v *Vim) motion(d *Document, key string, count int) bool {
 		if key == "G" && count == 0 {
 			target = last
 		}
-		d.SetPosition(target, 0)
+		d.MoveTo(target, 0)
 	case "w", "b", "e":
 		v.moveWord(d, key, n)
 	default:
@@ -82,7 +82,7 @@ func (v *Vim) motion(d *Document, key string, count int) bool {
 	return true
 }
 
-func (v *Vim) moveWord(d *Document, key string, count int) {
+func (v *Vim) moveWord(d *View, key string, count int) {
 	end := wordMotionEnd(d)
 	class := d.wordClassifier(v.HanDictionary, vimWord)
 	for range count {
@@ -96,7 +96,7 @@ func (v *Vim) moveWord(d *Document, key string, count int) {
 	}
 }
 
-func wordMotionEnd(d *Document) int {
+func wordMotionEnd(d *View) int {
 	d.Lines()
 	// The final newline terminates the last line in Vim's buffer.
 	if len(d.Text) != 0 && d.Text[len(d.Text)-1] == '\n' {
@@ -104,7 +104,7 @@ func wordMotionEnd(d *Document) int {
 	}
 	return d.runeCount
 }
-func moveOneWord(d *Document, key string, end int, class func(int) int) {
+func moveOneWord(d *View, key string, end int, class func(int) int) {
 	emptyLine := func(pos int) bool {
 		return (pos == end || d.wordRuneAt(pos) == '\n') && (pos == 0 || d.wordRuneAt(pos-1) == '\n')
 	}
@@ -155,7 +155,7 @@ func moveOneWord(d *Document, key string, end int, class func(int) int) {
 }
 
 // MovePage uses the same motion/selection rules for a viewport-sized movement.
-func (v *Vim) MovePage(d *Document, rows int) {
+func (v *Vim) MovePage(d *View, rows int) {
 	key := "j"
 	if rows < 0 {
 		key = "k"
@@ -168,7 +168,7 @@ func (v *Vim) MovePage(d *Document, rows int) {
 }
 
 // MoveScreenLine resolves gj/gk using the editor's display coordinates.
-func (v *Vim) MoveScreenLine(d *Document, key string, target func(delta int) (line, column int)) bool {
+func (v *Vim) MoveScreenLine(d *View, key string, target func(delta int) (line, column int)) bool {
 	if v.pending != "g" || (key != "j" && key != "k") {
 		return false
 	}
@@ -177,17 +177,17 @@ func (v *Vim) MoveScreenLine(d *Document, key string, target func(delta int) (li
 		rows = -rows
 	}
 	v.CancelPending()
-	d.SetPosition(target(rows))
+	d.MoveTo(target(rows))
 	v.syncCursor(d)
 	return true
 }
 
 // ScrollPage lets the view map screen rows through wraps, folds and diff headers.
-func (v *Vim) ScrollPage(d *Document, rows int, target func(delta int) (line, column int)) {
+func (v *Vim) ScrollPage(d *View, rows int, target func(delta int) (line, column int)) {
 	if !v.CommandPending() {
 		rows *= max(1, v.count)
 	}
 	v.CancelPending()
-	d.SetPosition(target(rows))
+	d.MoveTo(target(rows))
 	v.syncCursor(d)
 }

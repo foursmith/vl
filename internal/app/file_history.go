@@ -57,10 +57,10 @@ func (m *Model) fileHistoryAction(path string) action {
 }
 
 func (m *Model) fileHistoryAnchor() string {
-	if m.activeTab < 0 || m.activeTab >= len(m.tabs) {
-		return ""
+	if t := m.activeEditorTab(); t != nil {
+		return t.clickKey()
 	}
-	return m.tabs[m.activeTab].clickKey()
+	return ""
 }
 
 func (m *Model) workspaceHistoryPath(path string) string {
@@ -400,7 +400,7 @@ func (m *Model) finishFileHistoryDiff(msg diffMsg) tea.Cmd {
 		return nil
 	}
 	state.pending = nil
-	index := m.insertTab(tab{diff: d, preview: !keep})
+	index := m.insertTab(m.editorGroup, tab{diff: d, preview: !keep})
 	m.selectTab(index)
 	state.anchor = m.fileHistoryAnchor()
 	if keep && m.modal == "" && m.contextMenu == nil {

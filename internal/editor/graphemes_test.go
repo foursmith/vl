@@ -20,7 +20,8 @@ func TestDeleteToLineBoundaryPreservesGraphemesAndNewlines(t *testing.T) {
 		{"at end", false, 7, text},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			buffer := Buffer{Text: text, Cursor: test.cursor, Anchor: -1}
+			buffer := NewView(text)
+			buffer.Cursor = test.cursor
 			if changed := buffer.DeleteToLineBoundary(test.backward); changed != (test.want != text) || buffer.Text != test.want {
 				t.Fatalf("delete returned %v and left %q, want %q", changed, buffer.Text, test.want)
 			}
@@ -37,7 +38,7 @@ func TestEditingNeverSplitsGraphemeClusters(t *testing.T) {
 		t.Run(cluster, func(t *testing.T) {
 			length := utf8.RuneCountInString(cluster)
 			original := "a" + cluster + "b"
-			d := &Document{Buffer: Buffer{Text: original, Anchor: -1}}
+			d := NewView(original)
 			d.Move("right", false)
 			d.Move("right", false)
 			if d.Cursor != 1+length {
@@ -84,7 +85,8 @@ func TestEditingNeverSplitsGraphemeClusters(t *testing.T) {
 	}
 }
 func TestInsertAndDeleteCanMergeAdjacentClusters(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "eX", Cursor: 1, Anchor: -1}}
+	d := NewView("eX")
+	d.Cursor = 1
 	d.Insert("\u0301")
 	if d.Text != "e\u0301X" || d.Cursor != 2 {
 		t.Fatal("combining insertion did not join base")
@@ -93,7 +95,8 @@ func TestInsertAndDeleteCanMergeAdjacentClusters(t *testing.T) {
 	if d.Text != "X" {
 		t.Fatal("backspace left partial accent")
 	}
-	d = &Document{Buffer: Buffer{Text: "👩👩", Cursor: 1, Anchor: -1}}
+	d = NewView("👩👩")
+	d.Cursor = 1
 	d.Insert("\u200d")
 	if d.Cursor != 3 {
 		t.Fatal("cursor stayed inside joined emoji")
@@ -102,14 +105,15 @@ func TestInsertAndDeleteCanMergeAdjacentClusters(t *testing.T) {
 	if d.Text != "" {
 		t.Fatal("joined emoji not deleted together")
 	}
-	d = &Document{Buffer: Buffer{Text: "🇨x🇳", Cursor: 1, Anchor: -1}}
+	d = NewView("🇨x🇳")
+	d.Cursor = 1
 	d.Delete(false)
 	if d.Text != "🇨🇳" || d.Cursor != 0 {
 		t.Fatal("delete left cursor inside merged flag")
 	}
 }
 func TestSelectionVerticalMotionAndNewlinesUseBoundaries(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "xx\ne\u0301z\n🇨🇳", Anchor: -1}}
+	d := NewView("xx\ne\u0301z\n🇨🇳")
 	d.SetPosition(0, 1)
 	d.Move("down", false)
 	if d.Cursor != 3 {
@@ -135,7 +139,7 @@ func TestSelectionVerticalMotionAndNewlinesUseBoundaries(t *testing.T) {
 	}
 }
 func TestBoundaryCacheIsBoundedAndInvalidatesOnUndo(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: strings.Repeat("e\u0301\n", 200), Anchor: -1}}
+	d := NewView(strings.Repeat("e\u0301\n", 200))
 	for row := 0; row < 200; row++ {
 		d.SetPosition(row, 1)
 	}

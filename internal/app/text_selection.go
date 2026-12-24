@@ -32,7 +32,7 @@ func (m *Model) countTextClick(target any, x, y int) int {
 	return count
 }
 
-func (m *Model) mouseWordRange(d *editor.Buffer, offset int) (start, end int) {
+func (m *Model) mouseWordRange(d *editor.View, offset int) (start, end int) {
 	return d.InnerWordRange(offset, m.hanDictionary)
 }
 
@@ -236,10 +236,10 @@ func (m *Model) dragText(x, y int) {
 	} else if m.diffDrag != nil && !m.editing() && m.diffState == m.diffDrag {
 		if y < m.contentRow() {
 			m.viewport.ScrollUp(1)
-		} else if y >= m.bodyHeight() {
+		} else if y >= m.mainBottom() {
 			m.viewport.ScrollDown(1)
 		}
-		m.positionDiff(x, min(max(y, m.contentRow()), m.bodyHeight()-1), true)
+		m.positionDiff(x, min(max(y, m.contentRow()), m.mainBottom()-1), true)
 	} else {
 		m.stopTextDrag()
 	}
@@ -253,7 +253,7 @@ func (m *Model) beginTextDrag(msg tea.MouseClickMsg) {
 		if msg.Mod == 0 {
 			switch m.countTextClick(d, msg.X, msg.Y) {
 			case 2:
-				from, to := m.mouseWordRange(&d.Buffer, d.Cursor)
+				from, to := m.mouseWordRange(d, d.Cursor)
 				d.SelectRange(from, to)
 				m.ensureEditor()
 				return
@@ -279,7 +279,7 @@ func (m *Model) beginTextDrag(msg tea.MouseClickMsg) {
 			line := codeLine(m.selectionLine(s.cursor.row, s.right))
 			switch m.countTextClick(m.diffState, msg.X, msg.Y) {
 			case 2:
-				s.anchor.col, s.cursor.col = m.mouseWordRange(&editor.Buffer{Text: line}, s.cursor.col)
+				s.anchor.col, s.cursor.col = m.mouseWordRange(editor.NewView(line), s.cursor.col)
 				m.syncReviewMouse()
 				return
 			case 3:

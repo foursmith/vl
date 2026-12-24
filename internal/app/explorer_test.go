@@ -138,10 +138,10 @@ func TestWorkspaceFilesAreUsableDuringGitDiscovery(t *testing.T) {
 	}
 	m := New(t.Context(), pending, false)
 	defer m.Close()
-	m.SetSession(config.Session{Active: 0, Tabs: []config.SessionTab{
+	m.SetSession(config.Session{EditorLayout: config.EditorLayout{Tabs: []config.SessionTab{
 		{Kind: "file", Path: file},
 		{Kind: "diff", Path: "cmd/main.go"},
-	}})
+	}}})
 	drain(t, m, m.restoreSession())
 	drain(t, m, m.refresh())
 	doc := m.document()

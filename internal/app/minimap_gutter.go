@@ -20,7 +20,7 @@ type minimapGutterCache struct {
 }
 
 func (m *Model) minimapGutter(t *tab, geometry minimapGeometry) []string {
-	marks := t.editorDiff.marksFor(t.doc, len(t.doc.Lines()))
+	marks := t.editorDiff.marksFor(t.doc.Document, len(t.doc.Lines()))
 	key := minimapGutterKey{
 		geometry: geometry, foreground: m.colors.Foreground,
 		background: m.colors.MinimapBackground,

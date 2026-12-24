@@ -223,7 +223,7 @@ func (m *Model) hasDirtyTabsForCheckout(repoPath string) bool {
 		return m.hasDirtyTabs()
 	}
 	root := filepath.Join(m.repo.Root, repoPath)
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		if t.doc == nil || !t.doc.Dirty() {
 			continue
 		}

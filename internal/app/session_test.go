@@ -22,11 +22,11 @@ func TestStartupRestoresMixedTabsBeforeSnapshot(t *testing.T) {
 	defer m.Close()
 	path := filepath.Join(m.repo.Root, "cmd", "main.go")
 	readme := filepath.Join(m.repo.Root, "README.md")
-	m.SetSession(config.Session{Active: 1, Tabs: []config.SessionTab{
+	m.SetSession(config.Session{EditorLayout: config.EditorLayout{Active: 1, Tabs: []config.SessionTab{
 		{Kind: "file", Path: readme, Preview: true},
 		{Kind: "file", Path: path},
 		{Kind: "diff", Path: "cmd/main.go"},
-	}})
+	}}})
 	commands := m.Init()().(tea.BatchMsg)
 	msg, ok := commands[len(commands)-1]().(restoreSessionMsg)
 	if !ok {
@@ -259,6 +259,45 @@ func TestSessionRoundTripMixedTabs(t *testing.T) {
 	}
 }
 
+func TestSessionRestoresNestedGroupsWhenFocusedFileDisappears(t *testing.T) {
+	m := tabWorkspace(t, 4)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.openFile("file1.go")
+	m.openSideDocument("file2.go")
+	top := m.editorGroup
+	m.openFile("file3.go")
+	m.document().SetPosition(0, 3)
+	m.splitEditor(m.activeTab, true)
+	m.document().SetPosition(0, 8)
+	m.focusGroup(top)
+	m.activateTab(0)
+
+	path := filepath.Join(t.TempDir(), "session.json")
+	saved := m.Session()
+	if err := config.SaveSession(path, saved); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := config.LoadSession(path)
+	if err != nil || !reflect.DeepEqual(loaded, saved) {
+		t.Fatalf("layout did not survive serialization: %#v, %v", loaded, err)
+	}
+	if err := os.Remove(m.document().Path); err != nil {
+		t.Fatal(err)
+	}
+	n := New(t.Context(), m.repo, false)
+	defer n.Close()
+	n.SetSession(loaded)
+	n.restoreSession()
+	if n.grid == nil || n.grid.first.group.activeTab != 1 || !n.grid.second.down || n.editorGroup != n.grid.second.first.group {
+		t.Fatal("losing a tab changed the split layout, group focus or another group's selection")
+	}
+	other := n.grid.second.second.group.activeEditorTab().doc
+	if len(n.tabs) != 1 || n.document().Document != other.Document || n.document().Cursor != 3 || other.Cursor != 8 {
+		t.Fatal("restored siblings lost their shared document or independent cursors")
+	}
+}
+
 func TestSessionSkipsMissingTabsAndRetainsEmptySession(t *testing.T) {
 	m := tabWorkspace(t, 2)
 	defer m.Close()
@@ -267,12 +306,12 @@ func TestSessionSkipsMissingTabsAndRetainsEmptySession(t *testing.T) {
 	if err := store.Save(filepath.Join(m.repo.Root, "file0.go"), config.FilePosition{Line: 999, Column: 999}); err != nil {
 		t.Fatal(err)
 	}
-	session := config.Session{Active: 1, SidebarTab: "explorer", Tabs: []config.SessionTab{
+	session := config.Session{SidebarTab: "explorer", EditorLayout: config.EditorLayout{Active: 1, Tabs: []config.SessionTab{
 		{Kind: "file", Path: "missing.go"},
 		{Kind: "file", Path: "file0.go", Preview: true},
 		{Kind: "diff", Path: "child/deleted.go", Repository: "missing-child"},
 		{Kind: "file", Path: "file1.go"},
-	}}
+	}}}
 	m.SetSession(session)
 	if !reflect.DeepEqual(m.Session(), session) {
 		t.Fatal("interrupted startup lost pending session")

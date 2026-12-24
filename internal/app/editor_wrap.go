@@ -40,8 +40,7 @@ func (m *Model) setEditorWordWrap(enabled bool) {
 	preserveTop := m.editorViewportDetached()
 	m.editorWordWrap = enabled
 	if !enabled {
-		for i := range m.tabs {
-			t := &m.tabs[i]
+		for t := range m.allTabs {
 			t.wrap = nil
 			t.topWrapColumn = 0
 			t.verticalGoal = editorVerticalGoal{}

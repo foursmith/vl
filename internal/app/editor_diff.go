@@ -46,8 +46,8 @@ func (state *editorDiffState) invalidate() {
 }
 
 func (m *Model) invalidateEditorDiffs() {
-	for i := range m.tabs {
-		m.tabs[i].editorDiff.invalidate()
+	for t := range m.allTabs {
+		t.editorDiff.invalidate()
 	}
 }
 
@@ -61,9 +61,28 @@ func (m *Model) scheduleEditorDiff() tea.Cmd {
 	if state.base != nil && !state.base.valid {
 		return nil
 	}
-	request := editorDiffRequest{doc: doc, text: doc.Text, bom: doc.BOM}
+	request := editorDiffRequest{doc: doc.Document, text: doc.Text, bom: doc.BOM}
 	if state.request != nil && *state.request == request {
 		return nil
+	}
+	// Each view of this buffer has the same Git marks. Let one request
+	// finish, then share the immutable result with the other views.
+	if m.grid != nil {
+		for t := range m.allTabs {
+			other := &t.editorDiff
+			if other.request == nil || *other.request != request {
+				continue
+			}
+			if state.cancel != nil {
+				state.cancel()
+			}
+			if other.cancel == nil {
+				*state = *other
+			} else {
+				state.request, state.cancel = nil, nil
+			}
+			return nil
+		}
 	}
 	if state.cancel != nil {
 		state.cancel()
@@ -113,15 +132,14 @@ func readEditorDiffBase(ctx context.Context, path string, standalone bool) *edit
 }
 
 func (m *Model) finishEditorDiff(msg editorDiffMsg) {
-	for i := range m.tabs {
-		t := &m.tabs[i]
+	for t := range m.allTabs {
 		state := &t.editorDiff
-		if state.request != msg.request || t.doc != msg.request.doc || t.doc.Text != msg.request.text || t.doc.BOM != msg.request.bom {
+		if state.request != msg.request || t.doc == nil || t.doc.Document != msg.request.doc || t.doc.Text != msg.request.text || t.doc.BOM != msg.request.bom {
 			continue
 		}
 		newBase := state.base != msg.base
 		state.base, state.marks, state.cancel = msg.base, msg.marks, nil
-		state.marked, state.lineCount = t.doc, len(t.doc.Lines())
+		state.marked, state.lineCount = t.doc.Document, len(t.doc.Lines())
 		if newBase && len(msg.base.dirs) > 0 {
 			m.syncWatch()
 		}

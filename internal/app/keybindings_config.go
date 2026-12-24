@@ -130,6 +130,11 @@ func shortcutBinding(shortcuts []string) (key.Binding, error) {
 			}
 		}
 		names = append(names, chord.Keystroke())
+		// Some terminals report the shifted symbol instead of the backslash.
+		if chord.Mod == tea.ModCtrl|tea.ModShift && chord.Code == '\\' {
+			chord.Code = '|'
+			names = append(names, chord.Keystroke())
+		}
 		if chord.Mod.Contains(tea.ModShift) && unicode.IsLetter(chord.Code) {
 			// Terminals can report a shifted letter as either case.
 			chord.Code = unicode.ToUpper(chord.Code)

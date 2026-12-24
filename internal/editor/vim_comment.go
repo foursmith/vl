@@ -45,7 +45,7 @@ func blockCommentFormats(language string) []commentFormat {
 	return nil
 }
 
-func lineCommentPrefix(d *Document, language string) string {
+func lineCommentPrefix(d *View, language string) string {
 	name := filepath.Base(d.Path)
 	if name == "go.work" {
 		return "//"
@@ -103,7 +103,7 @@ func lineCommentPrefix(d *Document, language string) string {
 	return ""
 }
 
-func (v *Vim) commentMotion(d *Document, key string, count int, hadCount bool) {
+func (v *Vim) commentMotion(d *View, key string, count int, hadCount bool) {
 	row, _ := d.Position()
 	switch key {
 	case "c", "_":
@@ -133,7 +133,7 @@ func (v *Vim) commentMotion(d *Document, key string, count int, hadCount bool) {
 	}
 }
 
-func (v *Vim) commentTarget(d *Document, op, key string, count int) {
+func (v *Vim) commentTarget(d *View, op, key string, count int) {
 	row, _ := d.Position()
 	if op == "gcg" {
 		switch key {
@@ -172,7 +172,7 @@ func (v *Vim) commentTarget(d *Document, op, key string, count int) {
 	}
 }
 
-func uncommentAdjacent(d *Document) {
+func uncommentAdjacent(d *View) {
 	language := highlight.Language(d.Path).WithShebang(d.Text).ID
 	lines := d.Lines()
 	row, _ := d.Position()
@@ -183,8 +183,8 @@ func uncommentAdjacent(d *Document) {
 	}
 	commented := func(i int) bool {
 		body := strings.TrimLeft(lines[i], " \t")
-		_, ok := stripCommentLine(body, prefix, language, formats)
-		return body == "" || ok && !(i == 0 && strings.HasPrefix(lines[i], "#!"))
+		open, _, _ := commentMarkers(body, prefix, language, formats)
+		return body == "" || open > 0 && !(i == 0 && strings.HasPrefix(lines[i], "#!"))
 	}
 	if !commented(row) {
 		return
@@ -200,7 +200,7 @@ func uncommentAdjacent(d *Document) {
 }
 
 // ToggleComments toggles the comments on the selection or current line.
-func (d *Document) ToggleComments() {
+func (d *View) ToggleComments() {
 	start, end := d.Selection()
 	first, _ := d.positionAt(start)
 	last := first
@@ -214,7 +214,7 @@ func (d *Document) ToggleComments() {
 	}
 }
 
-func toggleComments(d *Document, first, last int) {
+func toggleComments(d *View, first, last int) {
 	if d.ReadOnly {
 		return
 	}
@@ -248,7 +248,7 @@ func toggleComments(d *Document, first, last int) {
 	}
 }
 
-func addBlockComment(d *Document, first, last int, format commentFormat) {
+func addBlockComment(d *View, first, last int, format commentFormat) {
 	lines := d.Lines()
 	if strings.TrimSpace(lines[first]) == "" {
 		return
@@ -258,15 +258,16 @@ func addBlockComment(d *Document, first, last int, format commentFormat) {
 			return
 		}
 	}
-	changed := append([]string(nil), lines[first:last+1]...)
-	indent, body := splitCommentIndent(changed[0])
-	changed[0] = indent + format.prefix + " " + body
-	tail := strings.TrimRight(changed[last-first], " \t")
-	changed[last-first] = tail + " " + format.suffix + changed[last-first][len(tail):]
-	replaceCommentLines(d, first, changed)
+	indent, _ := splitCommentIndent(lines[first])
+	start := d.byteOffsets[first] + len(indent)
+	end := d.byteOffsets[last] + len(strings.TrimRight(lines[last], " \t"))
+	applyCommentEdits(d, []TextEdit{
+		{Start: start, End: start, Text: format.prefix + " "},
+		{Start: end, End: end, Text: " " + format.suffix},
+	})
 }
 
-func uncommentBlock(d *Document, first, last int, formats []commentFormat) bool {
+func uncommentBlock(d *View, first, last int, formats []commentFormat) bool {
 	lines := d.Lines()
 	for _, format := range formats {
 		start := -1
@@ -292,11 +293,14 @@ func uncommentBlock(d *Document, first, last int, formats []commentFormat) bool 
 				if nested {
 					return true
 				}
-				changed := append([]string(nil), lines[start:row+1]...)
-				indent, opening := splitCommentIndent(changed[0])
-				changed[0] = indent + strings.TrimPrefix(opening[len(format.prefix):], " ")
-				changed[row-start] = strings.TrimSuffix(before, " ") + after
-				replaceCommentLines(d, start, changed)
+				indent, opening := splitCommentIndent(lines[start])
+				body := strings.TrimPrefix(opening[len(format.prefix):], " ")
+				left := d.byteOffsets[start] + len(indent)
+				right := d.byteOffsets[row] + len(before)
+				applyCommentEdits(d, []TextEdit{
+					{Start: left, End: left + len(opening) - len(body)},
+					{Start: d.byteOffsets[row] + len(strings.TrimSuffix(before, " ")), End: right + len(format.suffix)},
+				})
 				return true
 			}
 			start, nested = -1, false
@@ -305,27 +309,31 @@ func uncommentBlock(d *Document, first, last int, formats []commentFormat) bool 
 	return false
 }
 
-func uncommentLines(d *Document, first, last int, prefix, language string, formats []commentFormat) bool {
-	changed := append([]string(nil), d.Lines()[first:last+1]...)
-	for i, line := range changed {
+func uncommentLines(d *View, first, last int, prefix, language string, formats []commentFormat) bool {
+	var edits []TextEdit
+	for i, line := range d.Lines()[first : last+1] {
 		indent, body := splitCommentIndent(line)
 		if body == "" {
 			continue
 		}
-		inner, ok := stripCommentLine(body, prefix, language, formats)
-		if !ok {
+		open, closing, end := commentMarkers(body, prefix, language, formats)
+		if open == 0 {
 			return false
 		}
-		changed[i] = indent + inner
+		start := d.byteOffsets[first+i] + len(indent)
+		edits = append(edits, TextEdit{Start: start, End: start + open})
+		if closing < end {
+			edits = append(edits, TextEdit{Start: start + closing, End: start + end})
+		}
 	}
-	replaceCommentLines(d, first, changed)
+	applyCommentEdits(d, edits)
 	return true
 }
 
-func addLineComments(d *Document, first, last int, prefix string, formats []commentFormat) {
+func addLineComments(d *View, first, last int, prefix string, formats []commentFormat) {
 	lines := d.Lines()[first : last+1]
 	firstIndent, _ := splitCommentIndent(lines[0])
-	changed := append([]string(nil), lines...)
+	var edits []TextEdit
 	for i, line := range lines {
 		indent, body := splitCommentIndent(line)
 		if body == "" {
@@ -342,9 +350,10 @@ func addLineComments(d *Document, first, last int, prefix string, formats []comm
 		if prefix == "REM" && strings.ContainsAny(body, "&|<>()^%!") {
 			return
 		}
-		changed[i] = indent + prefix + " " + body
+		start := d.byteOffsets[first+i] + len(indent)
+		edits = append(edits, TextEdit{Start: start, End: start, Text: prefix + " "})
 	}
-	replaceCommentLines(d, first, changed)
+	applyCommentEdits(d, edits)
 }
 
 func splitCommentIndent(line string) (indent, body string) {
@@ -352,15 +361,17 @@ func splitCommentIndent(line string) (indent, body string) {
 	return line[:len(line)-len(body)], body
 }
 
-func replaceCommentLines(d *Document, first int, changed []string) {
+func applyCommentEdits(d *View, edits []TextEdit) {
 	row, col := d.Position()
-	last := first + len(changed) - 1
-	start, end := d.byteOffsets[first], d.byteOffsets[last]+len(d.Lines()[last])
-	text := d.Text[:start] + strings.Join(changed, "\n") + d.Text[end:]
-	if d.EncodedSize(text) > MaxFileSize {
+	// Comment markers never change line endings.
+	size := d.EncodedSize(d.Text)
+	for _, edit := range edits {
+		size += len(edit.Text) - (edit.End - edit.Start)
+	}
+	if size > MaxFileSize {
 		return
 	}
-	d.Edit(text)
+	d.ReplaceAll(edits)
 	d.SetPosition(row, col)
 }
 
@@ -381,10 +392,12 @@ func stripLineComment(body, prefix, language string) (string, bool) {
 	return strings.TrimPrefix(inner, " "), true
 }
 
-func stripCommentLine(body, prefix, language string, formats []commentFormat) (string, bool) {
+// commentMarkers returns byte ranges [0, open) and [closing, end) to remove.
+// A zero opening length means this line is not commented.
+func commentMarkers(body, prefix, language string, formats []commentFormat) (open, closing, end int) {
 	if prefix != "" && !startsOverlappingBlockComment(body, prefix, formats) {
 		if inner, ok := stripLineComment(body, prefix, language); ok {
-			return inner, true
+			return len(body) - len(inner), 0, 0
 		}
 	}
 	for _, format := range formats {
@@ -395,10 +408,13 @@ func stripCommentLine(body, prefix, language string, formats []commentFormat) (s
 		trimmed := strings.TrimRight(inner, " \t")
 		content, ok := strings.CutSuffix(trimmed, format.suffix)
 		if ok && !strings.Contains(content, format.suffix) && !strings.Contains(content, format.prefix) {
-			return strings.TrimPrefix(strings.TrimSuffix(content, " "), " ") + inner[len(trimmed):], true
+			content = strings.TrimSuffix(content, " ")
+			closing = len(format.prefix) + len(content)
+			open = closing - len(strings.TrimPrefix(content, " "))
+			return open, closing, len(format.prefix) + len(trimmed)
 		}
 	}
-	return "", false
+	return 0, 0, 0
 }
 
 func startsOverlappingBlockComment(body, prefix string, formats []commentFormat) bool {

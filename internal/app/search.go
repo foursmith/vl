@@ -66,7 +66,7 @@ type findRangeCache struct {
 	err     string
 }
 
-func (m *Model) revealSearchMatch(d *editor.Document, start, end int) {
+func (m *Model) revealSearchMatch(d *editor.View, start, end int) {
 	// Keep the cursor at the start while selecting the entire match.
 	d.SelectRange(end, start)
 	m.centerTextCursor()
@@ -74,7 +74,7 @@ func (m *Model) revealSearchMatch(d *editor.Document, start, end int) {
 
 // Literal searches normally scan visible rows. Wrapped diffs and regex searches
 // reuse the document ranges so a continuation doesn't rescan the source line.
-func (m *Model) fileSearchRowRanges(d *editor.Document, line int) [][2]int {
+func (m *Model) fileSearchRowRanges(d *editor.View, line int) [][2]int {
 	options := m.findWidget.matchOptions()
 	if m.findHidden || options.Query == "" {
 		return nil

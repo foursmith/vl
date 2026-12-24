@@ -8,6 +8,12 @@ import (
 	"github.com/foursmith/vl/internal/editor"
 )
 
+// All results for one query share the same destination within the file.
+type quickPosition struct {
+	line, column int
+	current      bool
+}
+
 // An exact filename wins over the suffix syntax, including names containing ':'.
 func (m *Model) quickPositionActions(value string) ([]action, bool) {
 	if !strings.Contains(value, ":") {
@@ -33,49 +39,62 @@ func (m *Model) quickPositionActions(value string) ([]action, bool) {
 	}
 	query, position := strings.TrimSpace(value[:colon]), value[colon+1:]
 	line, column, err := editor.ParsePosition(position)
-	reason := ""
+	m.pickerFilter.position = quickPosition{line, column, query == ""}
+	key, reason := "", ""
 	if err != nil {
 		reason = m.tr(err.Error())
-	}
-	key := ""
-	if err == nil {
+	} else {
 		key = m.tr("Ln %d, Col %d", line, column)
-	}
-	makeAction := func(path string, run func() tea.Cmd) action {
-		return action{id: path, label: path, key: key, disabled: reason, run: run}
 	}
 	if query == "" {
 		d := m.editorDocument()
 		if d == nil {
 			return []action{{label: m.tr("Current file"), disabled: m.tr("Open a text file first, then enter :line[:column]")}}, true
 		}
-		path, relErr := filepath.Rel(m.repo.WorkspaceRoot(), d.Path)
-		if relErr != nil {
+		path, err := filepath.Rel(m.repo.WorkspaceRoot(), d.Path)
+		if err != nil {
 			path = d.Path
 		}
-		return []action{makeAction(path, func() tea.Cmd {
-			m.SetEditorPosition(line, column)
-			return nil
-		})}, true
+		return []action{{id: path, label: path, key: key, disabled: reason}}, true
 	}
-	var rows []action
-	for _, a := range m.matchQuickFiles(query) {
-		path := m.quickFilePath(a.id)
-		rows = append(rows, makeAction(a.id, func() tea.Cmd {
-			if !m.openDocument(path, false) {
-				return nil
-			}
-			if d := m.editorDocument(); d != nil {
-				d.SetPosition(line-1, column-1)
-			} else {
-				m.notice = m.tr("Go to line is unavailable in image previews")
-			}
-			cmd := m.revealDocument(path)
-			m.ensureTextCursor()
-			return cmd
-		}))
+	matches := m.matchQuickFiles(query)
+	rows := make([]action, len(matches))
+	for i, a := range matches {
+		rows[i] = action{id: a.id, label: a.id, key: key, disabled: reason}
 	}
 	return rows, true
+}
+
+func (m *Model) openQuickFile(id string, side bool) tea.Cmd {
+	pos := m.pickerFilter.position
+	path := m.quickFilePath(id)
+	if pos.current && side {
+		if !m.editing() {
+			return nil
+		}
+		path = m.document().Path
+	}
+	m.dismissDialog()
+	if pos.current && !side {
+		m.SetEditorPosition(pos.line, pos.column)
+		return nil
+	}
+	if side {
+		if !m.openSideDocument(path) {
+			return nil
+		}
+	} else if !m.openDocument(path, false) {
+		return nil
+	}
+	cmd := m.revealDocument(path)
+	if pos.line > 0 {
+		if m.currentImage() != nil {
+			m.notice = m.tr("Go to line is unavailable in image previews")
+		} else {
+			m.SetEditorPosition(pos.line, pos.column)
+		}
+	}
+	return cmd
 }
 
 // SetEditorPosition uses one-based line and rune column numbers, clamped to the file.

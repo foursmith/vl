@@ -20,7 +20,7 @@ func NewEditor(ctx context.Context, path string, nerd bool) (*Model, error) {
 		return nil, err
 	}
 	m := newModel(ctx, &gitservice.Repository{Root: filepath.Dir(doc.Path)}, nerd, true)
-	m.activateTab(m.insertTab(tab{doc: doc}))
+	m.activateTab(m.insertTab(m.editorGroup, tab{doc: doc}))
 	return m, nil
 }
 
@@ -42,6 +42,21 @@ func (m *Model) editorActions() []action {
 	if m.activeTab < 0 {
 		tabReason = m.tr("No active tab")
 	}
+	groupReason := ""
+	if m.grid == nil {
+		groupReason = m.tr("Only one editor group")
+	}
+	splitReason := tabReason
+	if splitReason == "" && !m.canSplit(m.activeTab) {
+		splitReason = m.tr("Open a file or text diff first")
+	}
+	rightLabel, rightReason := "View: Split Editor Right", splitReason
+	if m.explorerTreeFocused() {
+		rightLabel, rightReason = "Explorer: Open to the Side", ""
+		if entry := m.current(); entry == nil || entry.file == "" {
+			rightReason = m.tr("Select a file in the workspace")
+		}
+	}
 	actions := []action{
 		m.commandAction(commandOpenConfig, "Preferences: Open Configuration File", "", ""),
 		m.commandAction(commandOpenKeybindings, "Preferences: Open Keyboard Shortcuts File", "", ""),
@@ -60,6 +75,11 @@ func (m *Model) editorActions() []action {
 		m.commandAction(commandCloseOthers, "View: Close Other Editors", tabReason, ""),
 		m.commandAction(commandPreviousTab, "View: Previous Editor", "", ""),
 		m.commandAction(commandNextTab, "View: Next Editor", "", ""),
+		m.commandAction(commandSplitRight, rightLabel, rightReason, ""),
+		m.commandAction(commandSplitDown, "View: Split Editor Down", splitReason, ""),
+		m.commandAction(commandNextGroup, "View: Focus Next Editor Group", groupReason, ""),
+		m.commandAction(commandPreviousGroup, "View: Focus Previous Editor Group", groupReason, ""),
+		m.commandAction(commandJoinGroups, "View: Join All Editor Groups", groupReason, ""),
 		{"edit.replace", m.tr("Find: Replace Current View"), "", docReason, m.openFileReplace},
 		m.commandAction(commandFind, "Find: Search Current View", "", ""),
 		m.commandAction(commandRefresh, "Refresh", "", ""),

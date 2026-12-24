@@ -8,7 +8,8 @@ func TestReadOnlyVimRejectsMutationsAndSupportsYank(t *testing.T) {
 		{"i", "X"}, {"a", "X"}, {"I"}, {"A"}, {"o"}, {"O"}, {"x"}, {"d", "d"}, {"c", "c"}, {"p"}, {"P"}, {"u"}, {"U"}, {"tab"}, {"`"}, {"."},
 		{"v", "l", "d"}, {"V", "j", "c"}, {"v", "S", "\""}, {"y", "s", "i", "w", "\""}, {"J"}, {"V", "j", "J"},
 	} {
-		d := &Document{Buffer: Buffer{ReadOnly: true, Text: source, Anchor: -1}}
+		d := NewView(source)
+		d.ReadOnly = true
 		v := &Vim{}
 		for _, key := range keys {
 			v.Handle(d, key, VimRegisterValue{})
@@ -25,7 +26,8 @@ func TestReadOnlyVimRejectsMutationsAndSupportsYank(t *testing.T) {
 			t.Fatal("document boundary allowed mutation or save")
 		}
 	}
-	d := &Document{Buffer: Buffer{ReadOnly: true, Text: source, Anchor: -1}}
+	d := NewView(source)
+	d.ReadOnly = true
 	v := &Vim{}
 	text := vimKeys(d, v, "w", "v", "e", "y")
 	if text != "two" || d.Text != source || v.VisualMode {

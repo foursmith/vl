@@ -16,30 +16,53 @@ import (
 const maxUndoHistoryBytes = maxUndoBytes + MaxFileSize
 
 const (
-	undoFileMagic       = "VLUNDO\x00\x02"
+	undoFileMagic       = "VLUNDO\x00\x03"
 	undoFileHeaderSize  = len(undoFileMagic) + sha256.Size
 	undoStackCountsSize = 2
-	undoRecordSize      = 5*4 + 1
-	maxUndoPayloadBytes = maxUndoHistoryBytes + undoRecordSize*maxUndoSteps + undoStackCountsSize + crc32.Size
+	undoStepSize        = 6*4 + 1
+	undoSpanSize        = 3 * 3 * 4 // three positions, each with byte, rune and line offsets
+	maxUndoSpans        = maxUndoBytes / undoSpanSize
+	maxUndoPayloadBytes = maxUndoHistoryBytes + undoSpanSize*maxUndoSpans + undoStepSize*maxUndoSteps + undoStackCountsSize + crc32.Size
 )
 
-type undoRecord struct {
+type undoStep struct {
 	Start, Remove, InsertBytes uint32
 	Cursor, Anchor             int32
 	SelectionKind              uint8
+	SpanCount                  uint32
 }
 
 // Each stack starts at the saved document, with the nearest change first.
+// A single patch reconstructs the text even when grouped edits overlap.
+// Ordered spans map other views through the intermediate edits. A single
+// span is already described by the patch.
 func appendUndoStack(data []byte, base string, states []editState) []byte {
 	for i := len(states) - 1; i >= 0; i-- {
 		state := states[i]
-		start, end, nextEnd := ChangedByteRange(base, state.text)
-		record := undoRecord{
+		var start, end, nextEnd int
+		if len(state.change.spans) == 1 {
+			s := state.change.span(0)
+			start, end, nextEnd = s.start.bytes, s.end.bytes, s.nextEnd.bytes
+		} else {
+			start, end, nextEnd = ChangedByteRange(base, state.text)
+		}
+		step := undoStep{
 			Start: uint32(start), Remove: uint32(end - start), InsertBytes: uint32(nextEnd - start),
 			Cursor: int32(state.cursor), Anchor: int32(state.anchor), SelectionKind: state.selectionKind,
+			SpanCount: uint32(len(state.change.spans)),
 		}
-		data, _ = binary.Append(data, binary.LittleEndian, record)
+		data, _ = binary.Append(data, binary.LittleEndian, step)
 		data = append(data, state.text[start:nextEnd]...)
+		if step.SpanCount > 1 {
+			for j := range state.change.spans {
+				s := state.change.span(j)
+				for _, p := range [...]textPosition{s.start, s.end, s.nextEnd} {
+					data = binary.LittleEndian.AppendUint32(data, uint32(p.bytes))
+					data = binary.LittleEndian.AppendUint32(data, uint32(p.runes))
+					data = binary.LittleEndian.AppendUint32(data, uint32(p.lines))
+				}
+			}
+		}
 		base = state.text
 	}
 	return data
@@ -73,36 +96,86 @@ func CommonSuffixBytes(before, after string) int {
 	return suffix
 }
 
-func readUndoStack(data *[]byte, base string, count int, budget *int) ([]editState, bool) {
+type undoBudget struct {
+	bytes, spans int
+}
+
+// Check the sizes of the unchanged prefix, removed text, inserted text and
+// unchanged suffix at each step without rebuilding intermediate documents.
+func (p textPosition) validFrom(start textPosition) bool {
+	b, r, l := p.bytes-start.bytes, p.runes-start.runes, p.lines-start.lines
+	return l >= 0 && l <= r && r <= b && b <= utf8.UTFMax*(r-l)+l
+}
+
+func readUndoSpans(data *[]byte, count int, before, after string, budget *undoBudget) ([]editSpan, bool) {
+	if count < 2 || count > budget.spans || count > len(*data)/undoSpanSize {
+		return nil, false
+	}
+	budget.spans -= count
+	size := textPosition{}.after(before)
+	spans := make([]editSpan, count)
+	for i := range spans {
+		s := &spans[i]
+		for _, p := range [...]*textPosition{&s.start, &s.end, &s.nextEnd} {
+			p.bytes = int(binary.LittleEndian.Uint32(*data))
+			p.runes = int(binary.LittleEndian.Uint32((*data)[4:]))
+			p.lines = int(binary.LittleEndian.Uint32((*data)[8:]))
+			*data = (*data)[12:]
+		}
+		if !s.start.validFrom(textPosition{}) || !s.end.validFrom(s.start) ||
+			!s.nextEnd.validFrom(s.start) || !size.validFrom(s.end) {
+			return nil, false
+		}
+		size.bytes += s.nextEnd.bytes - s.end.bytes
+		size.runes += s.nextEnd.runes - s.end.runes
+		size.lines += s.nextEnd.lines - s.end.lines
+	}
+	return spans, size == (textPosition{}).after(after)
+}
+
+func readUndoStack(data *[]byte, base string, count int, budget *undoBudget) ([]editState, bool) {
 	if count == 0 {
 		return nil, true
 	}
 	states := make([]editState, count)
 	for i := range states {
-		var record undoRecord
-		n, err := binary.Decode(*data, binary.LittleEndian, &record)
-		if err != nil || record.Start > uint32(len(base)) ||
-			record.Remove > uint32(len(base))-record.Start ||
-			record.InsertBytes > uint32(len(*data)-n) ||
-			record.Cursor < 0 || record.Anchor < -1 || record.SelectionKind > 2 {
+		var step undoStep
+		n, err := binary.Decode(*data, binary.LittleEndian, &step)
+		if err != nil || step.Start > uint32(len(base)) ||
+			step.Remove > uint32(len(base))-step.Start ||
+			step.InsertBytes > uint32(len(*data)-n) ||
+			step.Cursor < 0 || step.Anchor < -1 || step.SelectionKind > 2 {
 			return nil, false
 		}
-		start, end := int(record.Start), int(record.Start+record.Remove)
+		start, end := int(step.Start), int(step.Start+step.Remove)
 		if (start < len(base) && !utf8.RuneStart(base[start])) ||
 			(end < len(base) && !utf8.RuneStart(base[end])) {
 			return nil, false
 		}
-		insertEnd := n + int(record.InsertBytes)
+		insertEnd := n + int(step.InsertBytes)
 		insert := (*data)[n:insertEnd]
-		size := len(base) - int(record.Remove) + len(insert)
-		if size > *budget || !utf8.Valid(insert) {
+		size := len(base) - int(step.Remove) + len(insert)
+		if size > budget.bytes || !utf8.Valid(insert) {
 			return nil, false
 		}
-		*budget -= size
-		base = base[:start] + string(insert) + base[end:]
+		budget.bytes -= size
+		next := base[:start] + string(insert) + base[end:]
 		*data = (*data)[insertEnd:]
+		var spans []editSpan
+		if step.SpanCount == 1 {
+			pos := textPosition{}.after(base[:start])
+			spans = []editSpan{{pos, pos.after(base[start:end]), pos.after(string(insert))}}
+		} else {
+			var ok bool
+			spans, ok = readUndoSpans(data, int(step.SpanCount), base, next, budget)
+			if !ok {
+				return nil, false
+			}
+		}
+		base = next
 		states[count-1-i] = editState{
-			text: base, cursor: int(record.Cursor), anchor: int(record.Anchor), selectionKind: record.SelectionKind,
+			text: base, cursor: int(step.Cursor), anchor: int(step.Anchor), selectionKind: step.SelectionKind,
+			change: TextChange{spans: spans},
 		}
 	}
 	return states, true
@@ -126,9 +199,8 @@ func readUndoHistory(filename string, saved []byte, base string) ([]editState, [
 		return nil, nil
 	}
 	defer file.Close()
-	expected := undoFileHeader(saved)
 	var header [undoFileHeaderSize]byte
-	if _, err := io.ReadFull(file, header[:]); err != nil || header != expected {
+	if _, err := io.ReadFull(file, header[:]); err != nil || header != undoFileHeader(saved) {
 		return nil, nil
 	}
 	data, err := io.ReadAll(io.LimitReader(file, maxUndoPayloadBytes+1))
@@ -141,7 +213,7 @@ func readUndoHistory(filename string, saved []byte, base string) ([]editState, [
 		return nil, nil
 	}
 	payload = payload[undoStackCountsSize:]
-	budget := maxUndoHistoryBytes
+	budget := undoBudget{bytes: maxUndoHistoryBytes, spans: maxUndoSpans}
 	undo, ok := readUndoStack(&payload, base, undoCount, &budget)
 	if !ok {
 		return nil, nil
@@ -163,12 +235,15 @@ func (d *Document) saveUndoHistory() {
 	if err != nil {
 		return
 	}
-	// Apply the same reconstructed byte limit as the reader.
-	size := 0
+	// Apply the same limits as the reader.
+	size, spans := 0, 0
 	for _, stack := range [][]editState{undo, redo} {
 		for _, state := range stack {
 			size += len(state.text)
-			if size > maxUndoHistoryBytes || !utf8.ValidString(state.text) {
+			if len(state.change.spans) > 1 {
+				spans += len(state.change.spans)
+			}
+			if size > maxUndoHistoryBytes || spans > maxUndoSpans || !utf8.ValidString(state.text) {
 				return
 			}
 		}

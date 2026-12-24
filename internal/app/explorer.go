@@ -37,7 +37,7 @@ func (m *Model) openFileInExplorer(path string) tea.Cmd {
 }
 
 type changeFilePositionMsg struct {
-	doc            *editor.Document
+	doc            *editor.View
 	text           string
 	cursor, anchor int
 	line           int
@@ -46,7 +46,7 @@ type changeFilePositionMsg struct {
 
 func (m *Model) openChangedFileInExplorer(c gitservice.Change, staged bool) tea.Cmd {
 	target := diffTarget{path: c.Path, repository: c.Repository, staged: staged}
-	position := changeFilePositionMsg{}
+	var position changeFilePositionMsg
 	for _, t := range m.tabs {
 		if t.diff != nil && t.diff.matches(target) {
 			position.line = t.diff.reviewHunkStartLine()
@@ -296,7 +296,7 @@ func (m *Model) selectedEntryPath() string {
 
 func (m *Model) deletePathDirty(path string) bool {
 	absolute := filepath.Join(m.repo.WorkspaceRoot(), path)
-	for _, tab := range m.tabs {
+	for tab := range m.allTabs {
 		if tab.doc != nil && tab.doc.Dirty() && (tab.doc.Path == absolute || strings.HasPrefix(tab.doc.Path, absolute+string(filepath.Separator))) {
 			return true
 		}

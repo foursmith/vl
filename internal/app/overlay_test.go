@@ -10,7 +10,7 @@ import (
 )
 
 func TestOverlayPreservesFrameAndStyledCells(t *testing.T) {
-	m := &Model{width: 30, height: 8}
+	m := &Model{workbenchState: &workbenchState{width: 30, height: 8}}
 	base := make([]string, m.height)
 	for i := range base {
 		base[i] = row("ab中文 👨‍👩‍👧‍👦 text", m.width, "#eeeeee", "#222222")

@@ -87,8 +87,7 @@ func (m *Model) applyTheme(selected *theme.Theme) tea.Cmd {
 	m.hoverOnly = false
 	m.renderFrame = frameCache{}
 	m.pickerFilter = pickerFilterCache{}
-	for i := range m.tabs {
-		t := &m.tabs[i]
+	for t := range m.allTabs {
 		if d := t.diff; d != nil {
 			d.clearSyntax()
 		}

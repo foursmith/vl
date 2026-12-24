@@ -71,8 +71,17 @@ func (m *Model) finishImageRaster(result imageRasterResult) {
 		return
 	}
 	m.imageRaster = nil
+	for p := range m.visibleGroups {
+		if t := p.activeEditorTab(); t != nil && t.image == result.target {
+			p.applyImageRaster(result)
+			return
+		}
+	}
+}
+
+func (m *Model) applyImageRaster(result imageRasterResult) {
 	im := result.target
-	if m.currentImage() != result.source || m.tabs[m.activeTab].image != im || im.id != result.id {
+	if im.Image != result.source || im.id != result.id {
 		return
 	}
 	if result.decoded != nil {
@@ -97,25 +106,24 @@ func (m *Model) finishImageRaster(result imageRasterResult) {
 	im.setRegion(result.region, result.payload, result.rows, result.err)
 }
 
-func (m *Model) visibleImageSurfaces(visit func(*imageState, image.Rectangle)) {
+func (m *Model) visibleImageSurfaces(visit func(*Model, *imageState, image.Rectangle)) {
 	if !m.imagePreviewSupported() || m.width < 30 || m.height < 8 || m.mainShowsSidebar() {
 		return
 	}
-	w, h := m.mainWidth(), m.contentHeight()
-	if m.currentImage() != nil {
-		visit(m.tabs[m.activeTab].image, image.Rect(m.mainX(), m.contentRow(), m.mainX()+w, m.contentRow()+h))
-	} else if m.images != nil && !m.editing() && m.patch.Raw != "" && w >= 3 && h >= 2 {
-		for side, im := range m.images.sides {
-			if im != nil {
-				width := (w - 1) / 2
-				if side == 1 {
-					width = w - 1 - width
+	for p := range m.visibleGroups {
+		x, y, w, h := p.mainX(), p.contentRow(), p.mainWidth(), p.contentHeight()
+		if p.currentImage() != nil {
+			visit(p, p.tabs[p.activeTab].image, image.Rect(x, y, x+w, y+h))
+		} else if p.images != nil && !p.editing() && p.patch.Raw != "" && w >= 3 && h >= 2 {
+			mid := x + (w-1)/2
+			for side, im := range p.images.sides {
+				if im != nil {
+					start, end := x, mid
+					if side == 1 {
+						start, end = mid+1, x+w
+					}
+					visit(p, im, image.Rect(start, y+1, end, y+h))
 				}
-				x := m.mainX()
-				if side == 1 {
-					x += (w-1)/2 + 1
-				}
-				visit(im, image.Rect(x, m.contentRow()+1, x+width, m.contentRow()+h))
 			}
 		}
 	}
@@ -141,13 +149,13 @@ func (m *Model) prepareImageUploads() tea.Cmd {
 	if cmd := m.flushRetiredImages(); cmd != nil {
 		commands = append(commands, cmd)
 	}
-	m.visibleImageSurfaces(func(im *imageState, bounds image.Rectangle) {
-		if m.currentImage() != nil {
-			if cmd := m.prepareImageRaster(im); cmd != nil {
+	m.visibleImageSurfaces(func(p *Model, im *imageState, bounds image.Rectangle) {
+		if p.currentImage() != nil {
+			if cmd := p.prepareImageRaster(im); cmd != nil {
 				commands = append(commands, cmd)
 			}
 		} else {
-			m.diffImagePreviewLines(im, bounds.Dx(), bounds.Dy())
+			p.diffImagePreviewLines(im, bounds.Dx(), bounds.Dy())
 		}
 		queue(im.upload)
 	})
@@ -172,7 +180,7 @@ func (m *Model) imageUploadMessage(msg imageUploadMsg) tea.Msg {
 		}
 	}
 	visible := minimap != nil
-	m.visibleImageSurfaces(func(im *imageState, _ image.Rectangle) { visible = visible || im.upload == upload })
+	m.visibleImageSurfaces(func(_ *Model, im *imageState, _ image.Rectangle) { visible = visible || im.upload == upload })
 	m.visibleMarkdownImages(func(block *markdownImageBlock) { visible = visible || block.image.upload == upload })
 	if !visible {
 		return nil

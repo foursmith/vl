@@ -169,7 +169,7 @@ func (m *Model) pasteText(msg tea.PasteMsg) tea.Cmd {
 	return nil
 }
 
-func editBufferKey(buffer *editor.Buffer, key string, dictionary func() *editor.HanDictionary) bool {
+func editBufferKey(buffer *editor.View, key string, dictionary func() *editor.HanDictionary) bool {
 	switch key {
 	case "backspace", "delete":
 		buffer.Delete(key == "backspace")
@@ -185,9 +185,10 @@ func editBufferKey(buffer *editor.Buffer, key string, dictionary func() *editor.
 	return true
 }
 
-func (m *Model) editDocument(d *editor.Document, msg tea.KeyPressMsg, k string, updatePath bool) tea.Cmd {
+func (m *Model) editDocument(d *editor.View, msg tea.KeyPressMsg, k string, updatePath bool) tea.Cmd {
 	t := &m.tabs[m.activeTab]
 	vim := &t.vim
+	visualAnchor := d.Anchor
 	if vim.InsertMode {
 		d.BeginEditGroup()
 	}
@@ -216,7 +217,7 @@ func (m *Model) editDocument(d *editor.Document, msg tea.KeyPressMsg, k string, 
 	switch {
 	case m.vimDisabled && matchesShortcut(k, dismissKey):
 		d.ClearSelection()
-	case editBufferKey(&d.Buffer, k, m.hanDictionary):
+	case editBufferKey(d, k, m.hanDictionary):
 	case matchesShortcut(k, pickerKeys.Accept):
 		if !continueMarkdownLine(d) {
 			d.Insert("\n")
@@ -245,6 +246,7 @@ func (m *Model) editDocument(d *editor.Document, msg tea.KeyPressMsg, k string, 
 		}
 	}
 	if vim.VisualMode {
+		d.Anchor = visualAnchor
 		vim.SyncVisual(d)
 	}
 	if movedByScreenRow {

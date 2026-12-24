@@ -115,7 +115,7 @@ func (m *Model) toggleDiffFold(fold *diffFold, keyboard bool) tea.Cmd {
 }
 
 func (m *Model) diffFoldAt(x, y int) *diffFold {
-	if !m.diffOpen || len(m.contextFolds) == 0 || y < m.contentRow() || y >= m.bodyHeight() {
+	if !m.diffOpen || len(m.contextFolds) == 0 || y < m.contentRow() || y >= m.mainBottom() {
 		return nil
 	}
 	column, width := x-m.mainX(), m.mainWidth()

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -251,9 +252,11 @@ func (m *Model) reconcileHistoryRepositories() {
 		}
 		delete(m.historyStates, key)
 	}
-	for i := len(m.tabs) - 1; i >= 0; i-- {
-		if d := m.tabs[i].diff; d != nil && d.diffCommit != "" && !present[d.diffRepository] {
-			m.removeTabAt(i)
+	for _, g := range slices.Collect(m.allGroups) {
+		for i := len(g.tabs) - 1; i >= 0; i-- {
+			if d := g.tabs[i].diff; d != nil && d.diffCommit != "" && !present[d.diffRepository] {
+				m.removeGroupTab(g, i)
+			}
 		}
 	}
 }

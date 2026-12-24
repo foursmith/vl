@@ -13,7 +13,7 @@ import (
 
 // Diff contributes source text and a mapping to painted rows for the shared
 // text cursor and selection commands.
-func (m *Model) editorDocument() *editor.Document {
+func (m *Model) editorDocument() *editor.View {
 	if d := m.document(); d != nil {
 		return d
 	}
@@ -51,7 +51,8 @@ func (m *Model) rebuildReview() {
 		m.reviewRows = append(m.reviewRows, i)
 		lines = append(lines, codeLine(line))
 	}
-	m.review = &editor.Document{Buffer: editor.Buffer{ReadOnly: true, Text: strings.Join(lines, "\n"), Anchor: -1}, Path: filepath.Join(m.repo.Root, m.diffPath)}
+	m.review = editor.NewView(strings.Join(lines, "\n"))
+	m.review.ReadOnly, m.review.Path = true, filepath.Join(m.repo.Root, m.diffPath)
 	if index, ok := m.reviewLine[oldLine]; ok {
 		oldRow = index
 	}
@@ -69,7 +70,7 @@ func (m *Model) rebuildReview() {
 	}
 }
 
-func documentPoint(d *editor.Document, offset int) textPoint {
+func documentPoint(d *editor.View, offset int) textPoint {
 	lines := d.Lines()
 	row := sort.Search(len(lines), func(i int) bool { return d.LineOffset(i) > offset }) - 1
 	row = max(0, row)

@@ -12,7 +12,7 @@ func (v *Vim) TakeFoldAction() string {
 	return action
 }
 
-func (v *Vim) handleCommand(d *Document, key string) bool {
+func (v *Vim) handleCommand(d *View, key string) bool {
 	switch key {
 	case "`":
 		v.clearPending()
@@ -34,11 +34,10 @@ func (v *Vim) handleCommand(d *Document, key string) bool {
 	}
 	return false
 }
-func (v *Vim) toggleCase(d *Document) {
+func (v *Vim) toggleCase(d *View) {
 	start := d.Cursor
 	end := d.next(start)
-	wasVisual := v.VisualMode
-	if wasVisual {
+	if v.VisualMode {
 		start, end = d.Selection()
 	}
 	if start == end {
@@ -51,15 +50,13 @@ func (v *Vim) toggleCase(d *Document) {
 		}
 		return unicode.ToUpper(r)
 	}, text)
-	d.ClearSelection()
 	d.SelectRange(start, end)
 	d.Insert(changed)
-	d.Cursor = d.snap(start+utf8.RuneCountInString(changed), true)
 	v.VisualMode, v.VisualLine = false, false
 	v.clamp(d)
 }
 
-func joinLines(d *Document, first, last int) {
+func joinLines(d *View, first, last int) {
 	lines := d.Lines()
 	endRow := len(lines) - 1
 	// The empty row after a final newline isn't a line to join.
@@ -71,32 +68,35 @@ func joinLines(d *Document, first, last int) {
 		return
 	}
 
-	var joined strings.Builder
-	joined.WriteString(lines[first])
-	boundary := 0
-	for _, line := range lines[first+1 : last+1] {
-		line = strings.TrimLeft(line, " \t")
-		boundary = joined.Len()
-		if boundary > 0 && line != "" && line[0] != ')' {
-			tail := joined.String()[boundary-1]
-			if tail != ' ' && tail != '\t' {
-				joined.WriteByte(' ')
-			}
+	edits := make([]TextEdit, 0, last-first)
+	tail := lines[first]
+	cursor := d.lineOffsets[first] + d.LineRuneCount(first)
+	for row := first + 1; row <= last; row++ {
+		body := strings.TrimLeft(lines[row], " \t")
+		space := ""
+		if tail != "" && body != "" && body[0] != ')' && tail[len(tail)-1] != ' ' && tail[len(tail)-1] != '\t' {
+			space = " "
 		}
-		joined.WriteString(line)
+		start := d.byteOffsets[row]
+		indent := len(lines[row]) - len(body)
+		edits = append(edits, TextEdit{Start: start - 1, End: start + indent, Text: space})
+		if body != "" {
+			tail = body
+		}
+		if row < last {
+			cursor += len(space) + d.LineRuneCount(row) - indent
+		}
 	}
-	start, end := d.byteOffsets[first], d.byteOffsets[last]+len(lines[last])
-	cursor := d.lineOffsets[first] + utf8.RuneCountInString(joined.String()[:boundary])
-	d.Edit(d.Text[:start] + joined.String() + d.Text[end:])
+	d.ReplaceAll(edits)
 	d.Cursor = cursor
 }
 
-func (v *Vim) indent(d *Document, right, keepVisual bool) {
+func (v *Vim) indent(d *View, right, keepVisual bool) {
 	cursorRow, cursorCol := d.Position()
 	anchorRow, anchorCol := cursorRow, cursorCol
 	first, last := cursorRow, cursorRow
 	if v.VisualMode {
-		anchorRow, anchorCol = d.positionAt(v.visualAnchor)
+		anchorRow, anchorCol = d.positionAt(d.Anchor)
 		start, end := d.Selection()
 		first, _ = d.positionAt(start)
 		last, _ = d.positionAt(end)
@@ -104,18 +104,19 @@ func (v *Vim) indent(d *Document, right, keepVisual bool) {
 			last--
 		}
 	}
-	lines := append([]string(nil), d.Lines()...)
+	lines := d.Lines()
 	unit := d.indentUnit()
+	edits := make([]TextEdit, 0, last-first+1)
 	var cursorDelta, anchorDelta int
 	for row := first; row <= last; row++ {
-		delta := len(unit)
-		if right {
-			lines[row] = unit + lines[row]
-		} else {
-			removed := outdentWidth(lines[row], unit)
-			lines[row] = lines[row][removed:]
-			delta = -removed
+		start := d.byteOffsets[row]
+		edit := TextEdit{Start: start, End: start, Text: unit}
+		if !right {
+			edit.End += outdentWidth(lines[row], unit)
+			edit.Text = ""
 		}
+		edits = append(edits, edit)
+		delta := len(edit.Text) - (edit.End - edit.Start)
 		if row == cursorRow {
 			cursorDelta = delta
 		}
@@ -124,13 +125,10 @@ func (v *Vim) indent(d *Document, right, keepVisual bool) {
 		}
 	}
 	d.ClearSelection()
-	d.Edit(strings.Join(lines, "\n"))
+	d.ReplaceAll(edits)
 	d.SetPosition(cursorRow, cursorCol+cursorDelta)
 	if keepVisual {
-		savedCursor := d.Cursor
-		d.SetPosition(anchorRow, anchorCol+anchorDelta)
-		v.visualAnchor = d.Cursor
-		d.Cursor = savedCursor
+		d.Anchor = d.offsetAt(anchorRow, anchorCol+anchorDelta)
 		v.SyncVisual(d)
 	} else {
 		v.VisualMode, v.VisualLine = false, false
@@ -139,7 +137,7 @@ func (v *Vim) indent(d *Document, right, keepVisual bool) {
 	v.clearPending()
 }
 
-func (v *Vim) put(d *Document, value VimRegisterValue, after bool) {
+func (v *Vim) put(d *View, value VimRegisterValue, after bool) {
 	text := value.Text
 	start, replaced := 0, 0
 	visualLine := v.VisualMode && v.VisualLine
@@ -199,7 +197,7 @@ func (v *Vim) put(d *Document, value VimRegisterValue, after bool) {
 }
 
 // JumpTo shares the normal and Visual cursor rules with external navigation.
-func (v *Vim) JumpTo(d *Document, offset int) {
+func (v *Vim) JumpTo(d *View, offset int) {
 	v.CancelPending()
 	d.Cursor = d.snap(offset, false)
 	if v.VisualMode {

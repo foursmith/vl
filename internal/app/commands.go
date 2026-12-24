@@ -182,6 +182,7 @@ type pickerFilterCache struct {
 	palette      *action
 	count        int
 	rows         []action
+	position     quickPosition
 }
 
 func (m *Model) filteredActions() []action {
@@ -193,9 +194,9 @@ func (m *Model) filteredActions() []action {
 	if cache.valid && cache.modal == m.modal && cache.query == m.input.Value() && cache.palette == first && cache.count == len(m.palette) {
 		return cache.rows
 	}
-	rows := m.filterActions()
-	*cache = pickerFilterCache{valid: true, modal: m.modal, query: m.input.Value(), palette: first, count: len(m.palette), rows: rows}
-	return rows
+	*cache = pickerFilterCache{valid: true, modal: m.modal, query: m.input.Value(), palette: first, count: len(m.palette)}
+	cache.rows = m.filterActions()
+	return cache.rows
 }
 
 func (m *Model) filterActions() []action {
@@ -330,6 +331,12 @@ func (m *Model) updateModal(msg tea.KeyPressMsg) tea.Cmd {
 		return restore
 	}
 	if m.isPicker() {
+		if m.modal == "quick" && !m.commandPicker() && m.matchWorkbenchCommand(k, commandSplitRight) {
+			if file, ok := m.pickerChoice(); ok && file.run == nil && file.id != "" {
+				return m.openQuickFile(file.id, true)
+			}
+			return nil
+		}
 		if m.hasPickerIgnoreToggle() && key.Matches(msg, pickerKeys.ToggleIgnore) {
 			return m.togglePickerIgnore()
 		}
@@ -427,7 +434,7 @@ func (m *Model) startOperationResult(title string, run func() operationMsg) tea.
 		m.refreshCancel = nil
 	}
 	m.loading = false
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		if d := t.diff; d != nil {
 			d.cancelLoad()
 		}
@@ -586,17 +593,16 @@ func (m *Model) indexOperation(scope []gitservice.Change, unstage bool, title st
 		m.notice = m.tr("This folder is not a Git repository")
 		return nil
 	}
-	sources := make(map[[2]string]*diffState)
-	for _, t := range m.tabs {
+	sources := make(map[[2]string][]*diffState)
+	for t := range m.allTabs {
 		if d := t.diff; d != nil && d.diffChange != nil && d.diffStaged == unstage {
-			sources[[2]string{d.diffRepository, d.diffPath}] = d
+			key := [2]string{d.diffRepository, d.diffPath}
+			sources[key] = append(sources[key], d)
 		}
 	}
 	var affected []*diffState
 	for _, c := range scope {
-		if d := sources[[2]string{c.Repository, c.Path}]; d != nil {
-			affected = append(affected, d)
-		}
+		affected = append(affected, sources[[2]string{c.Repository, c.Path}]...)
 	}
 	return m.startOperationResult(title, func() operationMsg {
 		if err := apply(); err != nil {

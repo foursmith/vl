@@ -5,7 +5,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/foursmith/vl/internal/editor"
-	searchservice "github.com/foursmith/vl/internal/search"
 )
 
 func (s *searchState) canReplaceAll() bool {
@@ -50,23 +49,19 @@ func (m *Model) replaceAllSearchResults() tea.Cmd {
 		return nil
 	}
 	type edit struct {
-		doc     *editor.Document
-		text    string
-		tab     int
-		matches int
+		doc     *editor.View
+		changes []editor.TextEdit
+	}
+	open := make(map[string]*editor.View)
+	for t := range m.allTabs {
+		if t.doc != nil && (open[t.doc.Path] == nil || t == m.activeEditorTab()) {
+			open[t.doc.Path] = t.doc
+		}
 	}
 	replacement := s.replacement.Value()
 	edits := make([]edit, 0, len(s.result.Files))
 	for _, f := range s.result.Files {
-		var d *editor.Document
-		tabIndex := -1
-		for i, t := range m.tabs {
-			if t.doc != nil && t.doc.Path == f.Path {
-				d = t.doc
-				tabIndex = i
-				break
-			}
-		}
+		d := open[f.Path]
 		if real, err := filepath.EvalSymlinks(f.Path); err != nil || real != f.Path {
 			m.notice = searchText("Search file path changed; search again")
 			return m.runSearch()
@@ -86,17 +81,17 @@ func (m *Model) replaceAllSearchResults() tea.Cmd {
 		}
 		matches := matcher.Find(d.Text, replacement)
 		retained := matches[:0]
-		next := 0
 		for _, match := range matches {
+			next := len(retained)
 			if next < len(targets) && match.Start == targets[next].Start && match.End == targets[next].End {
 				retained = append(retained, match)
-				next++
 			}
 		}
-		if next != len(targets) {
+		if len(retained) != len(targets) {
 			return m.runSearch()
 		}
-		nextText := searchservice.ReplaceText(d.Text, retained)
+		changes := replacementEdits(retained)
+		nextText := d.WorkspaceText(changes)
 		if nextText == d.Text {
 			continue
 		}
@@ -105,16 +100,13 @@ func (m *Model) replaceAllSearchResults() tea.Cmd {
 			return nil
 		}
 
-		edits = append(edits, edit{d, nextText, tabIndex, len(retained)})
+		edits = append(edits, edit{d, changes})
 	}
+	saved := make(map[*editor.Document]bool)
 	var lastError string
 	var count, savedFiles, failedFiles int
 	for _, e := range edits {
-		line, col := 0, 0
-		if e.tab >= 0 {
-			line, col = e.doc.Position()
-		}
-		if err := e.doc.SaveWorkspaceEdit(e.text); err != nil {
+		if err := e.doc.SaveWorkspaceEdit(e.changes); err != nil {
 			path, relErr := filepath.Rel(m.repo.WorkspaceRoot(), e.doc.Path)
 			if relErr != nil {
 				path = e.doc.Path
@@ -124,13 +116,23 @@ func (m *Model) replaceAllSearchResults() tea.Cmd {
 			continue
 		}
 		savedFiles++
-		count += e.matches
-		if e.tab >= 0 {
-			t := &m.tabs[e.tab]
-			t.reloadSeq++
-			t.vim.Reset(e.doc)
-			e.doc.SetPosition(line, col)
+		count += len(e.changes)
+		saved[e.doc.Document] = true
+	}
+	for t := range m.allTabs {
+		if t.doc == nil || !saved[t.doc.Document] {
+			continue
+		}
+		t.reloadSeq++
+		t.diskNotice, t.reloadWhenClean = "", false
+		if t == m.activeEditorTab() {
+			if !m.vimDisabled {
+				t.vim.Reset(t.doc)
+			}
+			m.syncEditorRows(t)
 			m.clampEditorScroll(t)
+		} else {
+			t.vim.CancelPending()
 		}
 	}
 	summary := searchText("Replaced %d matches; saved %d files", count, savedFiles)

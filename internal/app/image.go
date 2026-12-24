@@ -31,12 +31,15 @@ func newImageState(im *imagepreview.Image, id int) *imageState {
 	return &imageState{Image: im, id: id, zoom: 1, centerX: .5, centerY: .5}
 }
 
+// Share decoded pixels, but give each view its own reload and placement identity.
+func (m *Model) copyImageView(source *imageState) *imageState {
+	im := *source.Image
+	return newImageState(&im, m.allocateImageID())
+}
+
 func (m *Model) currentImage() *imagepreview.Image {
-	if m.activeTab < 0 || m.activeTab >= len(m.tabs) {
-		return nil
-	}
-	if im := m.tabs[m.activeTab].image; im != nil {
-		return im.Image
+	if t := m.activeEditorTab(); t != nil && t.image != nil {
+		return t.image.Image
 	}
 	return nil
 }
@@ -134,8 +137,7 @@ type imageReloadMsg struct {
 }
 
 func (m *Model) finishImageReload(msg imageReloadMsg) {
-	for i := range m.tabs {
-		t := &m.tabs[i]
+	for t := range m.allTabs {
 		if t.image == nil || t.image.Image != msg.original || t.reloadSeq != msg.seq {
 			continue
 		}
@@ -162,17 +164,19 @@ const imageTabPixelBudget = 64 << 20
 
 func (m *Model) trimImageTabs() {
 	total := 0
-	for i := range m.tabs {
-		if im := m.tabs[i].image; im != nil {
+	for t := range m.allTabs {
+		if im := t.image; im != nil {
 			total += im.DecodedBytes()
 		}
 	}
 	for total > imageTabPixelBudget {
 		var oldest *imageState
-		for i := range m.tabs {
-			if im := m.tabs[i].image; i != m.activeTab && im != nil && im.HasPixels() &&
-				(oldest == nil || im.lastUsed < oldest.lastUsed) {
-				oldest = im
+		for g := range m.allGroups {
+			for i := range g.tabs {
+				if im := g.tabs[i].image; i != g.activeTab && im != nil && im.HasPixels() &&
+					(oldest == nil || im.lastUsed < oldest.lastUsed) {
+					oldest = im
+				}
 			}
 		}
 		if oldest == nil {

@@ -18,9 +18,7 @@ func next(count int) int {
 `
 
 func configureGalleryFileFind(m *Model) {
-	m.tabs = []tab{{doc: &editor.Document{
-		Path: "main.go", Buffer: editor.Buffer{Text: gallerySearchSource, Anchor: -1},
-	}}}
+	m.tabs = []tab{{doc: (&editor.Document{Path: "main.go", Buffer: editor.Buffer{Text: gallerySearchSource}}).NewView()}}
 	m.activeTab = 0
 	m.openFileFind()
 	m.findWidget.query.SetValue("count")

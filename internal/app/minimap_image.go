@@ -16,7 +16,7 @@ import (
 
 type minimapRaster struct {
 	key          minimapRasterKey
-	document     *editor.Document
+	document     *editor.View
 	id           int
 	upload       *imageUpload
 	nativeUpload string
@@ -75,7 +75,7 @@ type minimapRefresh struct {
 
 type minimapRefreshMsg struct{ refresh *minimapRefresh }
 
-func (r *minimapRaster) fits(doc *editor.Document, key minimapRasterKey) bool {
+func (r *minimapRaster) fits(doc *editor.View, key minimapRasterKey) bool {
 	projection := key.projection
 	return r != nil && r.document == doc && r.key.minimapRasterStyle == key.minimapRasterStyle &&
 		r.key.projection.layout.height == projection.layout.height &&

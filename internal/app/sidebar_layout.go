@@ -46,17 +46,17 @@ func (m *Model) sideX() int {
 }
 func (m *Model) dividerX() int {
 	if m.sidebarRight {
-		return m.mainWidth()
+		return m.workbenchWidth()
 	}
 	return m.sideWidth()
 }
-func (m *Model) mainX() int {
+func (m *Model) workbenchX() int {
 	if m.sideShown() && !m.sidebarRight {
 		return 1 + m.sideWidth()
 	}
 	return 0
 }
-func (m *Model) mainWidth() int {
+func (m *Model) workbenchWidth() int {
 	if m.sideShown() {
 		return max(1, m.width-m.sideWidth()-1)
 	}

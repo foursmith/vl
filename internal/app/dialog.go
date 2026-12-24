@@ -82,7 +82,7 @@ func (m *Model) askSaveChanges(title string, choose func(string) tea.Cmd) {
 	)
 }
 
-func (m *Model) saveDialogDocument(d *editor.Document) bool {
+func (m *Model) saveDialogDocument(d *editor.View) bool {
 	if m.busy {
 		m.confirmationDetail = m.tr("Wait for the current Git operation before saving")
 		m.dialogTop = 0
@@ -108,7 +108,7 @@ func (m *Model) confirmLeavingWorkspace(title string, leave func() tea.Cmd) tea.
 			return nil
 		}
 		if choice == "save" {
-			for _, t := range m.tabs {
+			for t := range m.allTabs {
 				if t.dirty() && !m.saveDialogDocument(t.doc) {
 					return nil
 				}

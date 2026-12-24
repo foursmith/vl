@@ -15,7 +15,7 @@ var (
 	markdownListPrefix  = regexp.MustCompile(`^([ \t]*)([-+*]|([0-9]{1,9})[.)])([ \t]+)(?:\[([ xX])\]([ \t]+|$))?`)
 )
 
-func continueMarkdownLine(d *editor.Document) bool {
+func continueMarkdownLine(d *editor.View) bool {
 	if d.ReadOnly || !isMarkdownPath(d.Path) {
 		return false
 	}
@@ -63,7 +63,7 @@ func continueMarkdownLine(d *editor.Document) bool {
 			last := strings.LastIndexByte(quote, '>')
 			keep = quote[:last]
 		}
-		d.Edit(d.Text[:lineStart] + keep + d.Text[lineEnd:])
+		d.ReplaceBytes(lineStart, lineEnd, keep)
 		d.SetPosition(row, len(keep))
 		return true
 	}

@@ -1,6 +1,6 @@
 package editor
 
-func (v *Vim) textObject(d *Document, key string, inner bool, count int) (int, int, bool) {
+func (v *Vim) textObject(d *View, key string, inner bool, count int) (int, int, bool) {
 	if key == "w" || key == "W" {
 		return v.wordObject(d, key, inner, count)
 	}
@@ -13,7 +13,7 @@ func (v *Vim) textObject(d *Document, key string, inner bool, count int) (int, i
 
 // Word objects use the same character classes as word motions and keep
 // document graphemes intact.
-func (v *Vim) wordObject(d *Document, key string, inner bool, count int) (int, int, bool) {
+func (v *Vim) wordObject(d *View, key string, inner bool, count int) (int, int, bool) {
 	row, _ := d.Position()
 	floor := d.LineOffset(row)
 	ceiling := floor + d.LineRuneCount(row)

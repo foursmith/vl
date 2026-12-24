@@ -26,14 +26,14 @@ type vimSurround struct {
 	cursor, anchor  int
 }
 
-func (v *Vim) beginSurround(d *Document, kind string, count int) {
+func (v *Vim) beginSurround(d *View, kind string, count int) {
 	phase := surroundSource
 	if kind == "y" {
 		phase = surroundRange
 	}
 	v.surround = &vimSurround{kind: kind, phase: phase, count: count, text: d.Text, cursor: d.Cursor, anchor: d.Anchor}
 }
-func (v *Vim) beginVisualSurround(d *Document) {
+func (v *Vim) beginVisualSurround(d *View) {
 	start, end := d.Selection()
 	v.beginSurround(d, "y", 1)
 	request := v.surround
@@ -41,7 +41,7 @@ func (v *Vim) beginVisualSurround(d *Document) {
 	request.linewise = v.VisualLine
 	request.bounds = surroundBounds{start, start, end, end}
 }
-func (v *Vim) handleSurround(d *Document, key string) bool {
+func (v *Vim) handleSurround(d *View, key string) bool {
 	request := v.surround
 	if request.text != d.Text || request.cursor != d.Cursor || request.anchor != d.Anchor {
 		if v.record != nil {
@@ -129,7 +129,7 @@ func (v *Vim) handleSurround(d *Document, key string) bool {
 	}
 	return true
 }
-func (v *Vim) surroundMotion(d *Document, request *vimSurround, key string, count int) bool {
+func (v *Vim) surroundMotion(d *View, request *vimSurround, key string, count int) bool {
 	cursor, anchor := d.Cursor, d.Anchor
 	row, _ := d.Position()
 	if key == "G" || key == "j" || key == "k" {
@@ -169,7 +169,7 @@ func (v *Vim) surroundMotion(d *Document, request *vimSurround, key string, coun
 	request.phase = surroundTarget
 	return true
 }
-func sourceSurround(d *Document, key string, count int) (surroundBounds, bool) {
+func sourceSurround(d *View, key string, count int) (surroundBounds, bool) {
 	open, close, ok := delimiterPair(key)
 	if !ok {
 		return surroundBounds{}, false
@@ -180,25 +180,25 @@ func sourceSurround(d *Document, key string, count int) (surroundBounds, bool) {
 	}
 	return surroundBounds{start, d.next(start), d.previous(end), end}, true
 }
-func (v *Vim) completeSurround(d *Document, open, close string) {
+func (v *Vim) completeSurround(d *View, open, close string) {
 	request := v.surround
 	bounds := request.bounds
 	if request.linewise && bounds.insideEnd > bounds.insideStart && d.Text[d.ByteOffset(bounds.insideEnd-1):d.ByteOffset(bounds.insideEnd)] == "\n" {
 		bounds.insideEnd--
-		close += "\n"
+		bounds.end--
 	}
 	v.clearPending()
 	v.VisualMode, v.VisualLine = false, false
 	v.replaceSurround(d, bounds, open, close)
 }
-func (v *Vim) replaceSurround(d *Document, bounds surroundBounds, open, close string) {
+func (v *Vim) replaceSurround(d *View, bounds surroundBounds, open, close string) {
 	if bounds.insideStart > bounds.insideEnd {
 		return
 	}
 	left, right := d.ByteOffset(bounds.start), d.ByteOffset(bounds.end)
-	content := d.Text[d.ByteOffset(bounds.insideStart):d.ByteOffset(bounds.insideEnd)]
-	text := d.Text[:left] + open + content + close + d.Text[right:]
-	if text == d.Text || len(text) > MaxFileSize {
+	innerStart, innerEnd := d.ByteOffset(bounds.insideStart), d.ByteOffset(bounds.insideEnd)
+	size := len(d.Text) - (innerStart - left) - (right - innerEnd) + len(open) + len(close)
+	if size > MaxFileSize || d.Text[left:innerStart] == open && d.Text[innerEnd:right] == close {
 		d.ClearSelection()
 		return
 	}
@@ -211,9 +211,10 @@ func (v *Vim) replaceSurround(d *Document, bounds surroundBounds, open, close st
 		cursor = bounds.start
 	}
 	d.ClearSelection()
-	d.BeginEditGroup()
-	d.Edit(text)
+	d.ReplaceAll([]TextEdit{
+		{Start: left, End: innerStart, Text: open},
+		{Start: innerEnd, End: right, Text: close},
+	})
 	d.Cursor = d.snap(cursor, false)
-	d.EndEditGroup()
 	v.clamp(d)
 }

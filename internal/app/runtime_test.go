@@ -38,7 +38,7 @@ func TestRuntimeReleasesWorkspaceDocuments(t *testing.T) {
 	}
 	var documents []weak.Pointer[editor.Document]
 	r := NewRuntime(open(&gitservice.Repository{Root: roots[0]}), func(old *Model, repo *gitservice.Repository) *Model {
-		documents = append(documents, weak.Make(old.document()))
+		documents = append(documents, weak.Make(old.document().Document))
 		return open(repo)
 	})
 	defer func() { r.Current().Close() }()

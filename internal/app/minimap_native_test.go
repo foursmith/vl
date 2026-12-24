@@ -143,7 +143,7 @@ func TestClassicKittyMinimapPreservesViewportAndGitGutter(t *testing.T) {
 	tab := &m.tabs[m.activeTab]
 	marks := make([]byte, len(tab.doc.Lines()))
 	marks[0] = '+'
-	tab.editorDiff.marks, tab.editorDiff.marked, tab.editorDiff.lineCount = marks, tab.doc, len(tab.doc.Lines())
+	tab.editorDiff.marks, tab.editorDiff.marked, tab.editorDiff.lineCount = marks, tab.doc.Document, len(tab.doc.Lines())
 	lines := strings.Split(m.View().Content, "\n")
 	x, firstRow := m.mainX()+m.editorWidth(), m.contentRow()
 	for y := firstRow; y <= firstRow+5; y++ {

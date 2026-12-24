@@ -78,14 +78,14 @@ func NewComponentGallery(selected *theme.Theme, icons bool) tea.Model {
 	tabs := g.samples[galleryTabs]
 	tabs.editorOnly = false
 	tabs.tabs = []tab{
-		{doc: &editor.Document{Path: "main.go"}},
-		{doc: &editor.Document{Path: "lib.go"}, preview: true},
-		{doc: &editor.Document{Path: "ui.go", Buffer: editor.Buffer{Text: "package ui", Anchor: -1}}},
+		{doc: (&editor.Document{Path: "main.go"}).NewView()},
+		{doc: (&editor.Document{Path: "lib.go"}).NewView(), preview: true},
+		{doc: (&editor.Document{Path: "ui.go", Buffer: editor.Buffer{Text: "package ui"}}).NewView()},
 	}
 	tabs.activeTab = 0
 
 	status := g.samples[galleryStatus]
-	status.tabs = []tab{{doc: &editor.Document{Path: "main.go"}}}
+	status.tabs = []tab{{doc: (&editor.Document{Path: "main.go"}).NewView()}}
 	status.activeTab = 0
 	g.resize()
 	return g

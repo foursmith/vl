@@ -19,7 +19,7 @@ import (
 )
 
 type diffState struct {
-	review           *editor.Document
+	review           *editor.View
 	reviewRows       []int
 	reviewLine       map[*diff.Line]int
 	patch            diff.Patch
@@ -134,9 +134,17 @@ type diffTarget struct {
 	prVersion                string
 }
 
+type diffIdentity struct {
+	path, repository, commit, pr string
+	staged                       bool
+}
+
+func (d *diffState) identity() diffIdentity {
+	return diffIdentity{d.diffPath, d.diffRepository, d.diffCommit, d.diffPR.URL, d.diffStaged}
+}
+
 func (d *diffState) matches(target diffTarget) bool {
-	return d.diffPath == target.path && d.diffRepository == target.repository && d.diffCommit == target.commit &&
-		d.diffStaged == target.staged && d.diffPR.URL == target.pr.URL
+	return d.identity() == (diffIdentity{target.path, target.repository, target.commit, target.pr.URL, target.staged})
 }
 
 func (m *Model) requestDiff(target diffTarget, read func(context.Context) (string, error)) tea.Cmd {
@@ -150,8 +158,14 @@ func (m *Model) requestDiff(target diffTarget, read func(context.Context) (strin
 }
 
 func (m *Model) openDiffTab(target diffTarget) *diffState {
+	index, d := m.prepareDiffTab(m.editorGroup, target)
+	m.selectTab(index)
+	return d
+}
+
+func (m *Model) prepareDiffTab(group *editorGroup, target diffTarget) (int, *diffState) {
 	index := -1
-	for i, t := range m.tabs {
+	for i, t := range group.tabs {
 		if t.diff != nil && t.diff.matches(target) {
 			index = i
 			break
@@ -164,9 +178,9 @@ func (m *Model) openDiffTab(target diffTarget) *diffState {
 		d.diffPath, d.diffRepository, d.diffCommit = target.path, target.repository, target.commit
 		d.diffStaged = target.staged
 	} else {
-		d = m.tabs[index].diff
+		d = group.tabs[index].diff
 		if !target.preview {
-			m.tabs[index].preview = false
+			group.tabs[index].preview = false
 		}
 	}
 	d.diffPR, d.diffPRVersion = target.pr, target.prVersion
@@ -179,11 +193,9 @@ func (m *Model) openDiffTab(target diffTarget) *diffState {
 		d.diffChange = nil
 	}
 	if index < 0 {
-		index = m.insertTab(tab{diff: d, preview: target.preview})
+		index = m.insertTab(group, tab{diff: d, preview: target.preview})
 	}
-	// Opening selects a tab; refreshing an existing tab is handled separately.
-	m.selectTab(index)
-	return d
+	return index, d
 }
 
 func (m *Model) loadDiff(d *diffState, reset bool) tea.Cmd {
@@ -222,6 +234,17 @@ func (m *Model) loadVersionedDiff(d *diffState, reset bool, read func(context.Co
 	}
 }
 
+func (m *Model) diffTab(d *diffState) (*editorGroup, int) {
+	for g := range m.allGroups {
+		for i := range g.tabs {
+			if g.tabs[i].diff == d {
+				return g, i
+			}
+		}
+	}
+	return nil, -1
+}
+
 func (m *Model) finishDiff(msg diffMsg) tea.Cmd {
 	d := msg.target
 	if d == nil || !d.diffOpen || msg.seq != d.diffSeq {
@@ -243,22 +266,23 @@ func (m *Model) finishDiff(msg diffMsg) tea.Cmd {
 	}
 	followIndex := d.followIndex
 	d.followIndex = false
+	g, index := m.diffTab(d)
+	if g == nil {
+		return nil
+	}
 	if msg.raw == "" {
-		for i, t := range m.tabs {
-			if t.diff == d {
-				if followIndex && canFollowIndex(d) {
-					m.followIndexDiff(i)
-					return nil
-				}
-				m.removeTabAt(i)
-				break
-			}
+		if followIndex && canFollowIndex(d) {
+			m.followIndexDiff(g, index)
+		} else {
+			m.removeGroupTab(g, index)
 		}
 		return nil
 	}
-	bound := m.diffState
-	m.diffState = d
-	defer func() { m.diffState = bound }()
+	// Keep asynchronous results local to the originating tab, even if
+	// the user switched groups or selected another tab during the read.
+	p := *m.forGroup(g)
+	p.diffState = d
+	m = &p
 	m.setDiffImages(d, msg.images)
 	if msg.raw != d.patch.Raw {
 		d.patch = diff.ParseForView(msg.raw)

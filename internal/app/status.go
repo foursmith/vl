@@ -264,9 +264,9 @@ func fitStatusHints(hints []string, width int) string {
 	return text
 }
 
-func (m *Model) statusEditor() (*editor.Document, *editor.Vim) {
+func (m *Model) statusEditor() (*editor.View, *editor.Vim) {
 	if m.diffOpen && m.diffLoading && m.patch.Raw == "" && !m.isImageDiff() {
-		d := &editor.Document{Buffer: editor.Buffer{ReadOnly: true}, Path: filepath.Join(m.repo.Root, m.diffPath)}
+		d := (&editor.Document{Buffer: editor.Buffer{ReadOnly: true}, Path: filepath.Join(m.repo.Root, m.diffPath)}).NewView()
 		if m.vimDisabled {
 			return d, nil
 		}

@@ -13,13 +13,14 @@ func TestExternalReloadPreservesScrollAndOwnSaveHistory(t *testing.T) {
 	defer m.Close()
 	m.openFile("file0.go")
 	original := m.document()
+	document := original.Document
 	path := original.Path
 	original.Insert("// edit\n")
 	if err := original.Save(); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, m, m.reloadWatchedFiles([]string{path}))
-	if m.document() != original {
+	if m.document() != original || m.document().Document != document {
 		t.Fatal("own save replaced document/history")
 	}
 	original.Undo()
@@ -32,7 +33,7 @@ func TestExternalReloadPreservesScrollAndOwnSaveHistory(t *testing.T) {
 	}
 	m.tabs[0].top = 5
 	drain(t, m, m.reloadWatchedFiles([]string{path}))
-	if m.document() == original || m.document().Dirty() || m.tabs[0].top != 5 {
+	if m.document() != original || m.document().Document == document || m.document().Dirty() || m.tabs[0].top != 5 {
 		t.Fatal("clean external reload lost scroll or dirty state")
 	}
 }

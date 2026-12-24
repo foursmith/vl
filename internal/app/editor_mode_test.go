@@ -470,7 +470,7 @@ func TestEditorModePersistsOnlyFilePosition(t *testing.T) {
 	}
 	m.SetFilePositionStore(store)
 	// Editor-only models do not accept or expose workspace sessions.
-	m.SetSession(config.Session{Tabs: []config.SessionTab{{Kind: "file", Path: "/other/file"}}, Active: 0})
+	m.SetSession(config.Session{EditorLayout: config.EditorLayout{Tabs: []config.SessionTab{{Kind: "file", Path: "/other/file"}}}})
 	if m.pendingSession != nil || m.restoreSession() != nil {
 		t.Fatal("editor accepted workspace restoration")
 	}

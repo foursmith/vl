@@ -70,18 +70,22 @@ const editorGutterWidth = 7
 
 func (m *Model) contentRow() int {
 	if m.editorOnly {
+		if m.showTabBar() {
+			return m.mainY() + 1
+		}
 		return 0
 	}
-	return editorContentRow
+	return m.mainY() + editorContentRow
 }
 
 func (m *Model) bodyHeight() int    { return max(1, m.height-1) }
-func (m *Model) contentHeight() int { return max(1, m.bodyHeight()-m.contentRow()) }
+func (m *Model) contentHeight() int { return max(1, m.mainBottom()-m.contentRow()) }
 
 // SetTerminalSize lets the first frame use the actual terminal dimensions.
 func (m *Model) SetTerminalSize(width, height int) {
 	m.imagePan = nil
 	m.resizingSidebar = false
+	m.resizingGroup = nil
 	width, height = max(1, width), max(1, height)
 	if m.width == width && m.height == height {
 		return
@@ -107,6 +111,7 @@ func (m *Model) editorViewportDetached() bool {
 }
 
 func (m *Model) resizeLayout(preserveEditorTop bool) {
+	m.layoutGroups()
 	m.minimapDrag = nil
 	unchangedPosition := false
 	if m.document() != nil {
@@ -132,7 +137,9 @@ func (m *Model) resizeLayout(preserveEditorTop bool) {
 	if unchangedPosition {
 		m.tabs[m.activeTab].capturePosition()
 	}
-	m.ensureTabVisible()
+	for p := range m.visibleGroups {
+		p.ensureTabVisible()
+	}
 }
 
 type scrollRegion uint8
@@ -157,6 +164,66 @@ type frameCache struct {
 	view         tea.View
 	key          hoverRenderKey
 	reuseRegions bool
+}
+
+func (m *Model) scrollAt(msg tea.MouseWheelMsg) (scrollRegion, tea.Cmd) {
+	if m.currentImage() != nil && m.imageContentAt(msg.X, msg.Y) {
+		switch msg.Button {
+		case tea.MouseWheelUp:
+			m.zoomImage(1.2, msg.X, msg.Y)
+		case tea.MouseWheelDown:
+			m.zoomImage(1/1.2, msg.X, msg.Y)
+		}
+		return 0, nil
+	}
+	delta := 3
+	if msg.Button == tea.MouseWheelLeft || msg.Button == tea.MouseWheelUp {
+		delta = -delta
+	}
+	if msg.Button == tea.MouseWheelLeft || msg.Button == tea.MouseWheelRight || msg.Mod.Contains(tea.ModShift) {
+		if m.sidebarAt(msg.X) || m.minimapAt(msg.X, msg.Y) || !m.scrollHorizontal(delta) {
+			return scrollUnchanged, nil
+		}
+		if m.editing() {
+			return scrollEditor, nil
+		}
+		return scrollDiff, nil
+	}
+	if msg.Button != tea.MouseWheelUp && msg.Button != tea.MouseWheelDown {
+		return scrollUnchanged, nil
+	}
+	if m.sidebarAt(msg.X) {
+		l := m.sidebarList()
+		if panel, ok := m.explorerPanelAt(msg.Y); ok {
+			l = panel.list
+		}
+		if l.count > 0 && msg.Y >= l.start && msg.Y < l.start+l.height {
+			top := *l.top
+			*l.top += delta
+			l.clampScroll()
+			if *l.top != top {
+				return scrollSidebar, nil
+			}
+		}
+		return scrollUnchanged, nil
+	}
+	if m.editing() {
+		t := &m.tabs[m.activeTab]
+		top := t.editorDisplayTop()
+		t.setEditorDisplayTop(top + delta)
+		m.clampEditorScroll(t)
+		if t.editorDisplayTop() == top {
+			return scrollUnchanged, nil
+		}
+		return scrollEditor, nil
+	}
+	top := m.viewport.YOffset()
+	var cmd tea.Cmd
+	m.viewport, cmd = m.viewport.Update(msg)
+	if m.viewport.YOffset() == top {
+		return scrollUnchanged, cmd
+	}
+	return scrollDiff, cmd
 }
 
 func (f *frameCache) afterScroll(region scrollRegion) {
@@ -189,6 +256,8 @@ type hoverRenderKey struct {
 	statusX               int
 	hint                  string
 	divider               bool
+	groupHover            *editorGrid
+	groupTabX             int
 	diffButtons           diffButtons
 }
 
@@ -205,6 +274,13 @@ func (m *Model) View() tea.View {
 		picker:      m.hoveredPickerIndex(),
 		divider:     m.sidebarDividerAt(m.hoverX, m.hoverY),
 		diffButtons: m.hoveredDiffButtons(),
+	}
+	if n := m.gridAt(m.hoverX, m.hoverY); n != nil && m.contextMenu == nil && m.modal == "" {
+		if n.group == nil {
+			key.groupHover = n
+		} else if n.group != m.editorGroup && m.hoverY == n.bounds.Min.Y {
+			key.groupHover, key.groupTabX = n, m.hoverX
+		}
 	}
 	if menu := m.contextMenu; menu != nil {
 		key.menu, key.menuSelected, key.menuTop = menu, menu.selected, menu.top
@@ -237,8 +313,8 @@ func (m *Model) View() tea.View {
 		if frame.content == nil {
 			frame.content = m.contentLines()
 		}
-		if !m.editorOnly {
-			if frame.tabBar == "" || frame.key.tab != key.tab {
+		if m.showTabBar() {
+			if frame.tabBar == "" || frame.key.tab != key.tab || frame.key.hint != key.hint {
 				frame.tabBar = m.tabBar()
 			}
 			if frame.toolbar == "" {
@@ -279,16 +355,33 @@ func (m *Model) composeBody(frame *frameCache, key hoverRenderKey) []string {
 	if m.mainShowsSidebar() {
 		return m.sidebarLinesWidth(m.mainWidth())
 	}
-	showSidebar := m.sideShown()
-	var divider, tabDivider string
-	if showSidebar {
+	lines := m.paneLines(frame, key)
+	if m.grid != nil && !m.compactGroups {
+		lines = m.renderGrid(m.grid, lines)
+	}
+	if m.sideShown() {
 		glyph, color := " ", ""
 		if m.colors.Accent != "" && (m.resizingSidebar || key.divider) {
 			glyph, color = "│", m.colors.Accent
 		}
-		divider = row(glyph, 1, color, m.colors.Background)
-		tabDivider = row(glyph, 1, color, m.colors.Panel)
+		divider := row(glyph, 1, color, m.colors.Background)
+		tabDivider := row(glyph, 1, color, m.colors.Panel)
+		for y := range lines {
+			separator := divider
+			if y == tabRow {
+				separator = tabDivider
+			}
+			if m.sidebarRight {
+				lines[y] += separator + frame.sidebar[y]
+			} else {
+				lines[y] = frame.sidebar[y] + separator + lines[y]
+			}
+		}
 	}
+	return lines
+}
+
+func (m *Model) paneLines(frame *frameCache, key hoverRenderKey) []string {
 	mapRows, mapGutter, mapTop, mapEnd := m.minimapRows()
 	var emptyMinimap minimapRow
 	if len(mapGutter) != 0 && len(mapRows) == 0 {
@@ -300,14 +393,16 @@ func (m *Model) composeBody(frame *frameCache, key hoverRenderKey) []string {
 	find := m.fileFindLines()
 	findOffset := m.fileFindX() - m.mainX()
 	contentRow := m.contentRow()
-	lines := make([]string, m.bodyHeight(), m.bodyHeight()+1)
-	for y := range lines {
+	height := m.mainBottom() - m.mainY()
+	lines := make([]string, height, height+1)
+	for i := range lines {
+		y := i + m.mainY()
 		index := y - contentRow
 		var line string
 		switch {
 		case index >= 0:
 			line = frame.content[index]
-		case y == tabRow:
+		case y == m.mainY():
 			line = frame.tabBar
 		default:
 			line = frame.toolbar
@@ -334,20 +429,7 @@ func (m *Model) composeBody(frame *frameCache, key hoverRenderKey) []string {
 				mapContent = mapRow.active
 			}
 		}
-		if showSidebar {
-			separator := divider
-			if y == tabRow {
-				separator = tabDivider
-			}
-			if m.sidebarRight {
-				line += mapMarker + mapContent + separator + frame.sidebar[y]
-			} else {
-				line = frame.sidebar[y] + separator + line + mapMarker + mapContent
-			}
-		} else {
-			line += mapMarker + mapContent
-		}
-		lines[y] = line
+		lines[i] = line + mapMarker + mapContent
 	}
 	return lines
 }
@@ -746,7 +828,7 @@ func (m *Model) editorLines() []string {
 		id := editorRowID{line: i, segment: index, sticky: isSticky}
 		rowKey := editorRowKey{activeLine: i == line && index == 0, current: highlightCurrentLine, stickyBorder: isSticky && y == len(sticky)-1}
 		if index == 0 {
-			rowKey.gitMark = t.editorDiff.mark(d, i, len(source))
+			rowKey.gitMark = t.editorDiff.mark(d.Document, i, len(source))
 		}
 		left, byteStart, byteEnd, visual, runeIndex := t.left, 0, len(source[i]), 0, 0
 		if segment := t.editorSegmentAt(i, index); segment != nil {
@@ -968,7 +1050,7 @@ func (m *Model) overlay(base []string) []string {
 }
 
 func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
-	if !m.editorOnly && msg.Y == tabRow && msg.X >= m.mainX() && msg.X < m.mainX()+m.mainWidth() && !m.mainShowsSidebar() && (msg.Button == tea.MouseLeft || msg.Button == tea.MouseMiddle) {
+	if m.showTabBar() && msg.Y == m.mainY() && msg.X >= m.mainX() && msg.X < m.mainX()+m.mainWidth() && !m.mainShowsSidebar() && (msg.Button == tea.MouseLeft || msg.Button == tea.MouseMiddle) {
 		return m.clickTab(msg)
 	}
 	if msg.Button != tea.MouseLeft {
@@ -986,7 +1068,7 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 	if !m.editorOnly && !m.mainShowsSidebar() && msg.Y == m.contentRow()-1 {
 		return m.clickContentToolbar(msg.X - m.mainX())
 	}
-	if msg.Y < 0 || msg.Y >= m.bodyHeight() {
+	if msg.Y < 0 || msg.Y >= m.mainBottom() {
 		return nil
 	}
 	if cmd, handled := m.clickDiffButton(msg); handled {
@@ -1005,7 +1087,7 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 	if m.welcomeVisible() {
 		return m.clickWelcome(msg)
 	}
-	if msg.Y >= m.contentRow() && msg.Y < m.bodyHeight() {
+	if msg.Y >= m.contentRow() && msg.Y < m.mainBottom() {
 		if msg.Mod == 0 {
 			if cmd, handled := m.clickMarkdownRemoteImage(msg.X-m.mainX(), msg.Y-m.contentRow()); handled {
 				return cmd

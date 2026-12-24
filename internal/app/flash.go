@@ -20,7 +20,7 @@ type flashTarget struct {
 	next, label string
 }
 type flashState struct {
-	doc                                      *editor.Document
+	doc                                      *editor.View
 	text, query                              string
 	operator                                 string
 	register                                 editor.VimRegister

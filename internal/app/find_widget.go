@@ -39,10 +39,10 @@ const (
 )
 
 func (m *Model) fileFindHeight() int {
-	if !m.findWidget.visible || m.editorDocument() == nil || m.mainShowsSidebar() {
+	if m.inactiveGroup || !m.findWidget.visible || m.editorDocument() == nil || m.mainShowsSidebar() {
 		return 0
 	}
-	return min(m.fileFindFrameHeight(), max(0, m.bodyHeight()-m.contentRow()))
+	return min(m.fileFindFrameHeight(), max(0, m.mainBottom()-m.contentRow()))
 }
 func (m *Model) fileFindFrameHeight() int {
 	if m.findWidget.replace && m.editing() {
@@ -502,18 +502,29 @@ func (m *Model) replaceFileFind(all bool) tea.Cmd {
 		}
 		hits = hits[index : index+1]
 	}
-	text := searchservice.ReplaceText(d.Text, hits)
-	if len(text) > editor.MaxFileSize {
+	size := len(d.Text)
+	for _, hit := range hits {
+		size += len(hit.Replacement) - (hit.End - hit.Start)
+	}
+	if size > editor.MaxFileSize {
 		m.notice = searchText("Replacement exceeds editor file size limit")
 		return nil
 	}
 	offset := utf8.RuneCountInString(d.Text[:hits[0].Start]) + utf8.RuneCountInString(hits[0].Replacement)
 	m.tabs[m.activeTab].vim.Reset(d)
-	d.Edit(text)
+	d.ReplaceAll(replacementEdits(hits))
 	d.SelectRange(offset, offset)
 	m.findWidget.anchor = d.Cursor
 	m.navigateFileFind(0)
 	m.keepEditedTabs()
 	m.showStatusFeedback(searchText("Replaced %d matches in this file", len(hits)))
 	return m.refreshWorkspaceSearch()
+}
+
+func replacementEdits(hits []searchservice.Match) []editor.TextEdit {
+	edits := make([]editor.TextEdit, len(hits))
+	for i, hit := range hits {
+		edits[i] = editor.TextEdit{Start: hit.Start, End: hit.End, Text: hit.Replacement}
+	}
+	return edits
 }

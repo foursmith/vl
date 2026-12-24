@@ -54,12 +54,12 @@ func (i *textInput) clipboardTarget(cut bool) clipboardApply {
 	}
 }
 
-func (m *Model) editableDocumentFocused(d *editor.Document) bool {
+func (m *Model) editableDocumentFocused(d *editor.View) bool {
 	return d != nil && !d.ReadOnly && m.document() == d &&
 		m.modal == "" && m.contextMenu == nil && !m.sidebar && !m.fileFindFocused()
 }
 
-func documentClipboardTarget(d *editor.Document, cut bool) clipboardApply {
+func documentClipboardTarget(d *editor.View, cut bool) clipboardApply {
 	return guardDocumentClipboard(d, func(m *Model, text string) tea.Cmd {
 		if cut {
 			text = ""
@@ -71,7 +71,7 @@ func documentClipboardTarget(d *editor.Document, cut bool) clipboardApply {
 
 // Capture the selection before the clipboard operation starts. A delayed
 // result cannot edit a different buffer or a selection the user has moved.
-func guardDocumentClipboard(d *editor.Document, apply clipboardApply) clipboardApply {
+func guardDocumentClipboard(d *editor.View, apply clipboardApply) clipboardApply {
 	value := d.Text
 	start, end := d.Selection()
 	return func(m *Model, text string) tea.Cmd {

@@ -13,6 +13,8 @@ const workflows = [
       { keys: ["Ctrl+F"], action: { en: "Find in the current file", "zh-CN": "在当前文件中查找" } },
       { keys: ["Ctrl+Shift+F"], action: { en: "Search the workspace", "zh-CN": "搜索工作区" } },
       { keys: ["Ctrl+T", "Ctrl+Shift+T"], action: { en: "Cycle editor tabs", "zh-CN": "切换编辑器标签页" } },
+      { keys: ["Ctrl+\\", "Ctrl+Shift+\\"], action: { en: "Split right or down", "zh-CN": "向右或向下分屏" } },
+      { keys: ["F6", "Shift+F6"], action: { en: "Switch editor groups", "zh-CN": "切换编辑器组" } },
       { keys: ["Ctrl+W"], action: { en: "Close the current tab", "zh-CN": "关闭当前标签页" } },
       { keys: ["F12"], action: { en: "Toggle the sidebar", "zh-CN": "显示或隐藏侧栏" } },
       { keys: ["Ctrl+P"], action: { en: "Open the command palette", "zh-CN": "打开命令面板" } },

@@ -67,8 +67,8 @@ func (m *Model) scheduleMinimapHighlight(t *tab, source []string, language highl
 }
 
 func (m *Model) finishMinimapHighlight(result minimapHighlightResult) {
-	for i := range m.tabs {
-		cache := &m.tabs[i].minimap
+	for t := range m.allTabs {
+		cache := &t.minimap
 		if cache.pending == result.request {
 			cache.pending = nil
 			cache.syntax = &result

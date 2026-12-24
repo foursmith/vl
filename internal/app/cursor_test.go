@@ -11,7 +11,7 @@ import (
 
 func TestEditorCursorModePositionAndVisibility(t *testing.T) {
 	m := newHoverRenderModel(t)
-	d := &editor.Document{Buffer: editor.Buffer{Text: "a\t中e\u0301", Anchor: -1}}
+	d := editor.NewView("a\t中e\u0301")
 	m.tabs = []tab{{doc: d}}
 	m.activeTab, m.sidebar = 0, false
 	d.SetPosition(0, 5)
@@ -66,7 +66,7 @@ func TestSearchInputsUseNativeBarCursor(t *testing.T) {
 			t.Fatalf("search focus %d: %+v", tt.focus, c)
 		}
 	}
-	m.tabs = []tab{{doc: &editor.Document{Buffer: editor.Buffer{Text: "text", Anchor: -1}}}}
+	m.tabs = []tab{{doc: editor.NewView("text")}}
 	m.activeTab = 0
 	m.openFileReplace()
 	for _, focus := range []int{0, 1} {

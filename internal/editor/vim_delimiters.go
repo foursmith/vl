@@ -17,7 +17,7 @@ func delimiterPair(key string) (string, string, bool) {
 	}
 }
 
-func delimiterObject(d *Document, opening, closing string, inner bool, count int) (int, int, bool) {
+func delimiterObject(d *View, opening, closing string, inner bool, count int) (int, int, bool) {
 	open, close := rune(opening[0]), rune(closing[0])
 	runes := []rune(d.Text)
 	row, _ := d.Position()
@@ -97,7 +97,7 @@ func delimiterObject(d *Document, opening, closing string, inner bool, count int
 	}
 	return 0, 0, false
 }
-func delimiterRange(d *Document, open, close int, inner bool) (int, int, bool) {
+func delimiterRange(d *View, open, close int, inner bool) (int, int, bool) {
 	if inner {
 		return d.next(open), close, true
 	}

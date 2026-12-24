@@ -497,7 +497,7 @@ func (m *Model) applyPullRequestDiff(msg pullRequestDiffMsg) tea.Cmd {
 		m.rebuildItems()
 	}
 	var commands []tea.Cmd
-	for _, tab := range m.tabs {
+	for tab := range m.allTabs {
 		d := tab.diff
 		if d == nil || d.diffPR.URL != review.pr.URL {
 			continue

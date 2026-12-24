@@ -44,7 +44,8 @@ func TestLoadWorkspacePreservesSavedGitDiffsWithoutGit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := config.SaveSession(path, config.Session{Tabs: []config.SessionTab{{Kind: "diff", Path: "file.txt"}}}); err != nil {
+	session := config.Session{EditorLayout: config.EditorLayout{Tabs: []config.SessionTab{{Kind: "diff", Path: "file.txt"}}}}
+	if err := config.SaveSession(path, session); err != nil {
 		t.Fatal(err)
 	}
 	if writable := loadWorkspace(m, repo); writable != path {

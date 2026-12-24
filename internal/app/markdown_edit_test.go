@@ -28,7 +28,7 @@ func TestMarkdownNewline(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before, rest, _ := strings.Cut(tc.before, "|")
-			d := &editor.Document{Path: "file.md"}
+			d := (&editor.Document{Path: "file.md"}).NewView()
 			d.Text = before + rest
 			d.SetPosition(strings.Count(before, "\n"), len([]rune(before[strings.LastIndexByte(before, '\n')+1:])))
 			if !continueMarkdownLine(d) {

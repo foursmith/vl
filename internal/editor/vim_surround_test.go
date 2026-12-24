@@ -25,7 +25,8 @@ func TestVimChangeSurround(t *testing.T) {
 		{"escape", "(value)", 2, []string{"c", "s", "(", "esc", "["}, "(value)"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			d := &Document{Buffer: Buffer{Text: tt.text, Cursor: tt.cursor, Anchor: -1}}
+			d := NewView(tt.text)
+			d.Cursor = tt.cursor
 			v := &Vim{}
 			copied := vimKeys(d, v, tt.keys...)
 			if d.Text != tt.want || v.InsertMode || v.CommandPending() {
@@ -51,7 +52,8 @@ func TestVimChangeSurround(t *testing.T) {
 	}
 }
 func TestVimChangeSurroundRepeat(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "(one) (two)", Cursor: 2, Anchor: -1}}
+	d := NewView("(one) (two)")
+	d.Cursor = 2
 	v := &Vim{}
 	vimKeys(d, v, "c", "s", "(", "[")
 	d.SetPosition(0, 8)
@@ -95,7 +97,8 @@ func TestVimDeleteAndAddSurround(t *testing.T) {
 		{"cancel delete", "(hello)", 2, []string{"d", "s", "esc", "("}, "(hello)"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			d := &Document{Buffer: Buffer{Text: tt.text, Cursor: tt.cursor, Anchor: -1}}
+			d := NewView(tt.text)
+			d.Cursor = tt.cursor
 			v := &Vim{}
 			copied := vimKeys(d, v, tt.keys...)
 			if d.Text != tt.want || v.InsertMode || v.CommandPending() {
@@ -118,7 +121,7 @@ func TestVimDeleteAndAddSurround(t *testing.T) {
 	}
 }
 func TestVimVisualSurroundAndRepeat(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "one two", Anchor: -1}}
+	d := NewView("one two")
 	v := &Vim{}
 	vimKeys(d, v, "v", "l", "l", "S", "]")
 	if d.Text != "[one] two" || v.VisualMode {
@@ -129,13 +132,13 @@ func TestVimVisualSurroundAndRepeat(t *testing.T) {
 	if d.Text != "[one] [two]" {
 		t.Fatal("visual repeat:", d.Text)
 	}
-	d = &Document{Buffer: Buffer{Text: "one\ntwo\n", Anchor: -1}}
+	d = NewView("one\ntwo\n")
 	v = &Vim{}
 	vimKeys(d, v, "V", "j", "S", "]")
 	if d.Text != "[one\ntwo]\n" {
 		t.Fatal("Visual line surround:", d.Text)
 	}
-	d = &Document{Buffer: Buffer{Text: "one two", Anchor: -1}}
+	d = NewView("one two")
 	v = &Vim{}
 	vimKeys(d, v, "y", "s", "i", "w", "\"")
 	d.SetPosition(0, 6)
@@ -143,7 +146,8 @@ func TestVimVisualSurroundAndRepeat(t *testing.T) {
 	if d.Text != `"one" "two"` {
 		t.Fatal("word repeat:", d.Text)
 	}
-	d = &Document{Buffer: Buffer{Text: `"one" "two"`, Cursor: 2, Anchor: -1}}
+	d = NewView(`"one" "two"`)
+	d.Cursor = 2
 	v = &Vim{}
 	vimKeys(d, v, "d", "s", "\"")
 	d.SetPosition(0, 6)
@@ -153,7 +157,7 @@ func TestVimVisualSurroundAndRepeat(t *testing.T) {
 	}
 }
 func TestVimSurroundFlashRangeAndRepeat(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "a,b,c", Anchor: -1}}
+	d := NewView("a,b,c")
 	v := &Vim{}
 	vimKeys(d, v, "y", "s")
 	if op, ok := v.FlashOperator(); !ok || op != "ys" {
@@ -175,19 +179,20 @@ func TestVimSurroundFlashRangeAndRepeat(t *testing.T) {
 }
 
 func TestVimSurroundMotions(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "one\ntwo\nthree", Cursor: 8, Anchor: -1}}
+	d := NewView("one\ntwo\nthree")
+	d.Cursor = 8
 	v := &Vim{}
 	vimKeys(d, v, "y", "s", "g", "g", "]")
 	if d.Text != "[one\ntwo\nthree]" {
 		t.Fatal("first-line surround motion:", d.Text)
 	}
-	d = &Document{Buffer: Buffer{Text: "one\ntwo\nthree", Anchor: -1}}
+	d = NewView("one\ntwo\nthree")
 	v = &Vim{}
 	vimKeys(d, v, "y", "s", "2", "G", "]")
 	if d.Text != "[one\ntwo]\nthree" {
 		t.Fatal("counted G surround:", d.Text)
 	}
-	d = &Document{Buffer: Buffer{Text: "hello", Anchor: -1}}
+	d = NewView("hello")
 	v = &Vim{}
 	vimKeys(d, v, "y", "s", "i", "w")
 	if handled, _ := v.Handle(d, "f1", VimRegisterValue{}); handled || v.CommandPending() || d.Text != "hello" {
@@ -196,7 +201,7 @@ func TestVimSurroundMotions(t *testing.T) {
 }
 
 func TestVimSurroundRejectsStaleRange(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "hello", Anchor: -1}}
+	d := NewView("hello")
 	v := &Vim{}
 	vimKeys(d, v, "y", "s", "i", "w")
 	d.Edit("external")
@@ -210,7 +215,8 @@ func TestVimTagCommandsAreUnmapped(t *testing.T) {
 	for _, keys := range [][]string{
 		{"d", "s", "t"}, {"c", "s", "t"}, {"c", "i", "t"}, {"d", "a", "t"}, {"y", "s", "i", "w", "t"},
 	} {
-		d := &Document{Buffer: Buffer{Text: "<p>hello</p>", Cursor: 5, Anchor: -1}}
+		d := NewView("<p>hello</p>")
+		d.Cursor = 5
 		v := &Vim{}
 		vimKeys(d, v, keys...)
 		if d.Text != "<p>hello</p>" || v.InsertMode || v.CommandPending() {

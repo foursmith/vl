@@ -249,7 +249,7 @@ func TestVimUndoRedoShortcuts(t *testing.T) {
 
 func TestVimWorkbenchRouting(t *testing.T) {
 	m := newHoverRenderModel(t)
-	d := &editor.Document{Buffer: editor.Buffer{Text: "one two\nthree", Anchor: -1}}
+	d := editor.NewView("one two\nthree")
 	m.tabs = []tab{{doc: d}}
 	m.activeTab = 0
 	m.sidebar = false
@@ -293,7 +293,7 @@ func TestVimWorkbenchRouting(t *testing.T) {
 
 func TestVimVisualRenderingAndRouting(t *testing.T) {
 	m := newHoverRenderModel(t)
-	d := &editor.Document{Buffer: editor.Buffer{Text: "abc\n\ndef", Anchor: -1}}
+	d := editor.NewView("abc\n\ndef")
 	m.tabs = []tab{{doc: d}}
 	m.activeTab = 0
 	m.sidebar = false
@@ -331,7 +331,7 @@ func TestVimVisualRenderingAndRouting(t *testing.T) {
 
 func TestVimWordObjectsThroughWorkbench(t *testing.T) {
 	m := newHoverRenderModel(t)
-	d := &editor.Document{Buffer: editor.Buffer{Text: "alpha beta gamma", Anchor: -1}}
+	d := editor.NewView("alpha beta gamma")
 	d.SetPosition(0, 8)
 	m.tabs = []tab{{doc: d}}
 	m.activeTab = 0
@@ -481,7 +481,7 @@ func TestVimColonReusesQuickPosition(t *testing.T) {
 
 func TestVimFlashTargetsAndRepeatThroughWorkbench(t *testing.T) {
 	m := newHoverRenderModel(t)
-	d := &editor.Document{Buffer: editor.Buffer{Text: "a:n/a:n", Anchor: -1}}
+	d := editor.NewView("a:n/a:n")
 	m.tabs = []tab{{doc: d}}
 	m.activeTab = 0
 	m.sidebar = false

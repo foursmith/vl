@@ -50,7 +50,7 @@ func TestMinimapPixelUploadStaysStaticWhenScrolling(t *testing.T) {
 		t.Fatal("scrolling caused the minimap to re-upload")
 	}
 	d := m.document()
-	req := &editorDiffRequest{doc: d, text: d.Text, bom: d.BOM}
+	req := &editorDiffRequest{doc: d.Document, text: d.Text, bom: d.BOM}
 	m.tabs[m.activeTab].editorDiff.request = req
 	marks := make([]byte, len(d.Lines()))
 	marks[100] = '+'

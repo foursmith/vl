@@ -1,33 +1,36 @@
 package editor
 
-func (v *Vim) startVisual(d *Document, linewise bool) {
+func (v *Vim) startVisual(d *View, linewise bool) {
 	v.clearPending()
 	v.VisualMode, v.VisualLine = true, linewise
-	v.visualAnchor = d.Cursor
+	d.Anchor = d.Cursor
 	v.SyncVisual(d)
 }
 
-func (v *Vim) SyncVisual(d *Document) {
+func (v *Vim) SyncVisual(d *View) {
 	v.clamp(d)
-	d.SelectVisual(v.visualAnchor, d.Cursor, v.VisualLine)
+	if d.Anchor < 0 {
+		v.VisualMode, v.VisualLine = false, false
+		return
+	}
+	d.SelectVisual(d.Anchor, d.Cursor, v.VisualLine)
 }
 
 // SelectAll keeps Visual's anchor in sync with the workbench selection.
-func (v *Vim) SelectAll(d *Document) {
+func (v *Vim) SelectAll(d *View) {
 	d.SelectAll()
 	if v.VisualMode {
-		v.visualAnchor = d.Anchor
 		v.SyncVisual(d)
 	}
 }
 
-func (v *Vim) visualLineRange(d *Document) (first, last int) {
-	anchor, _ := d.positionAt(v.visualAnchor)
+func (v *Vim) visualLineRange(d *View) (first, last int) {
+	anchor, _ := d.positionAt(d.Anchor)
 	row, _ := d.Position()
 	return min(anchor, row), max(anchor, row)
 }
 
-func (v *Vim) handleVisual(d *Document, key string) (bool, VimRegisterValue) {
+func (v *Vim) handleVisual(d *View, key string) (bool, VimRegisterValue) {
 	if appendVimCount(&v.count, key) {
 		return true, VimRegisterValue{}
 	}
@@ -64,7 +67,7 @@ func (v *Vim) handleVisual(d *Document, key string) (bool, VimRegisterValue) {
 		}
 		return true, VimRegisterValue{}
 	case "o":
-		d.Cursor, v.visualAnchor = v.visualAnchor, d.Cursor
+		d.Cursor, d.Anchor = d.Anchor, d.Cursor
 		v.SyncVisual(d)
 		return true, VimRegisterValue{}
 	case "J":
@@ -93,7 +96,7 @@ func (v *Vim) handleVisual(d *Document, key string) (bool, VimRegisterValue) {
 	return true, VimRegisterValue{}
 }
 
-func (v *Vim) handleVisualPending(d *Document, key string) {
+func (v *Vim) handleVisualPending(d *View, key string) {
 	pending, count := v.pending, v.pendingCount()
 	v.clearPending()
 	switch pending {
@@ -114,7 +117,7 @@ func (v *Vim) handleVisualPending(d *Document, key string) {
 				return
 			}
 			v.VisualLine = false
-			v.visualAnchor = start
+			d.Anchor = start
 			d.Cursor = d.previous(end)
 		}
 	}

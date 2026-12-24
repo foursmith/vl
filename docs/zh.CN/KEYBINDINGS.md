@@ -16,13 +16,24 @@
 | 切换侧栏视图 | `Ctrl+1` 到 `Ctrl+5` 依次对应资源管理器、搜索、更改、提交历史、拉取请求。侧栏有焦点时，`Tab` / `Shift+Tab` 循环切换。 |
 | 在侧栏和编辑器之间切换焦点 | `F2`。从侧栏切到编辑器时会保留当前预览标签。 |
 | 显示或隐藏侧栏 | `F12` |
-| 切换编辑器标签 | `Ctrl+T` 下一个，`Ctrl+Shift+T` 上一个。 |
-| 保存或关闭文件 | `Ctrl+S` 保存，`Ctrl+W` 关闭当前标签，`Ctrl+Shift+W` 关闭其他标签。 |
+| 在右侧打开 | `Ctrl+\` 在编辑器中向右分屏，在资源管理器和 `Ctrl+G` 文件列表中把选中文件打开到右侧。 |
+| 向下分屏 | `Ctrl+Shift+\` 在下方打开当前编辑器。 |
+| 切换编辑器组 | `F6` 下一组，`Shift+F6` 上一组。 |
+| 切换组内标签 | `Ctrl+T` 下一个，`Ctrl+Shift+T` 上一个。 |
+| 保存或关闭文件 | `Ctrl+S` 保存，`Ctrl+W` 关闭当前标签，`Ctrl+Shift+W` 关闭组内其他标签。 |
 | 切换工作区、打开设置、退出 | `Ctrl+R` 打开最近的工作区，`Ctrl+,` 打开配置文件，`Ctrl+Q` 退出。 |
 | 刷新当前视图 | `F5`。在搜索中重跑查询并保留焦点。在编辑区检查磁盘变化并保留未保存的修改。 |
 | 查看当前位置能做什么 | `F7` 或鼠标右键打开上下文菜单。 |
 
-关闭标签、切换工作区或退出时，如有未保存的修改会提示。单文件模式下仍可用 `Ctrl+G` 打开同目录的文件，关闭最后一个标签会退出。欢迎页图形可见且主区域有焦点时，方向键可以旋转图形。
+每组有自己的标签栏。点击标签栏右侧的分屏按钮向右拆分，按住 `Alt` 点击向下拆分。如果终端无法区分这两个分屏快捷键，可以在编辑器中按 `F7` 选择「向下拆分」。在资源管理器中，按住 `Alt` 点击文件可在右侧打开。
+
+拖动分隔线调整大小，窗口太小时只显示当前组。按 `Ctrl+P` 选择「视图：合并所有编辑器组」即可回到单组。
+
+同一文件的多个视图共享修改和撤销历史，光标和滚动位置各自独立。重新打开工作区时，VL 会恢复分屏布局、各组标签和上次聚焦的编辑器组。
+
+关闭文件的最后一个视图、切换工作区或退出时，如有未保存的修改会提示。
+
+单文件模式下仍可用 `Ctrl+G` 打开同目录的文件，关闭最后一个标签会退出。欢迎页图形可见且主区域有焦点时，方向键可以旋转图形。
 
 ### 使用 Leader 键
 
@@ -183,8 +194,13 @@
   {"command": "editor.closeAllTabs", "keys": []},
   {"command": "editor.closeOtherTabs", "keys": "Ctrl+Shift+W"},
   {"command": "editor.closeTab", "keys": "Ctrl+W"},
+  {"command": "editor.focusNextGroup", "keys": "F6"},
+  {"command": "editor.focusPreviousGroup", "keys": "Shift+F6"},
+  {"command": "editor.joinGroups", "keys": []},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "editor.splitDown", "keys": "Ctrl+Shift+\\"},
+  {"command": "editor.splitRight", "keys": "Ctrl+\\"},
   {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
   {"command": "explorer.newFile", "keys": "c"},
   {"command": "explorer.rename", "keys": "i"},

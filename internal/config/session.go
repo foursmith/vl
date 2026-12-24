@@ -6,14 +6,25 @@ import (
 	"path/filepath"
 )
 
-// Session stores the open editor tabs and selected sidebar tab for a workspace.
+// Session stores a workspace's editor layout and selected sidebar tab.
 type Session struct {
-	Tabs       []SessionTab `json:"tabs"`
-	Active     int          `json:"active"`
-	SidebarTab string       `json:"sidebarTab,omitempty"`
+	EditorLayout
+	SidebarTab string `json:"sidebarTab,omitempty"`
+}
+
+// EditorLayout is a split or a group with its own tabs and active index.
+type EditorLayout struct {
+	First   *EditorLayout `json:"first,omitempty"`
+	Second  *EditorLayout `json:"second,omitempty"`
+	Down    bool          `json:"down,omitempty"`
+	Ratio   float64       `json:"ratio,omitempty"`
+	Tabs    []SessionTab  `json:"tabs,omitempty"`
+	Active  int           `json:"active,omitempty"`
+	Focused bool          `json:"focused,omitempty"`
 }
 
 type SessionTab struct {
+	Position    *FilePosition       `json:"position,omitempty"`
 	Kind        string              `json:"kind"`
 	Path        string              `json:"path"`
 	Preview     bool                `json:"preview,omitempty"`

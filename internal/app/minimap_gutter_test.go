@@ -22,7 +22,7 @@ func TestMinimapGutterProjectsOffscreenGitChanges(t *testing.T) {
 	tab := &m.tabs[m.activeTab]
 	marks := make([]byte, len(d.Lines()))
 	marks[71], marks[126], marks[127], marks[259] = '+', '+', '~', '-'
-	tab.editorDiff.marks, tab.editorDiff.marked, tab.editorDiff.lineCount = marks, d, len(d.Lines())
+	tab.editorDiff.marks, tab.editorDiff.marked, tab.editorDiff.lineCount = marks, d.Document, len(d.Lines())
 
 	_, gutter, _, viewportEnd := m.minimapRows()
 	for _, change := range []struct {

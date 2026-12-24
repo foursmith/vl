@@ -85,7 +85,7 @@ func TestTextEditingShortcutsFollowInputFocus(t *testing.T) {
 				m.prompt(test.modal, "Prompt", "")
 				input = &m.input
 			case test.find:
-				m.tabs = []tab{{doc: &editor.Document{Buffer: editor.Buffer{Text: "example", Anchor: -1}}}}
+				m.tabs = []tab{{doc: editor.NewView("example")}}
 				m.activeTab = 0
 				m.openFileReplace()
 				m.focusFileFind(test.focus)

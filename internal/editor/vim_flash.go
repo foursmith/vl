@@ -29,7 +29,7 @@ func (v *Vim) FlashOperator() (string, bool) {
 	}
 	return "", false
 }
-func (v *Vim) ApplyFlash(d *Document, target int, query, operator string) VimRegisterValue {
+func (v *Vim) ApplyFlash(d *View, target int, query, operator string) VimRegisterValue {
 	if operator == "" {
 		v.JumpTo(d, target)
 		return VimRegisterValue{}
@@ -54,7 +54,7 @@ func (v *Vim) ApplyFlash(d *Document, target int, query, operator string) VimReg
 	}
 	return copied
 }
-func (v *Vim) applyFlashRange(d *Document, target int, operator string) VimRegisterValue {
+func (v *Vim) applyFlashRange(d *View, target int, operator string) VimRegisterValue {
 	target = d.snap(target, false)
 	low, high := min(d.Cursor, target), d.next(max(d.Cursor, target))
 	if operator == "ys" {
@@ -67,7 +67,7 @@ func (v *Vim) applyFlashRange(d *Document, target int, operator string) VimRegis
 	v.syncCursor(d)
 	return copied
 }
-func flashTextPositions(d *Document, query string) []int {
+func flashTextPositions(d *View, query string) []int {
 	if query == "" {
 		return nil
 	}
@@ -91,7 +91,7 @@ func flashTextPositions(d *Document, query string) []int {
 	}
 	return positions
 }
-func flashEditTarget(d *Document, edit *vimFlashEdit) (int, bool) {
+func flashEditTarget(d *View, edit *vimFlashEdit) (int, bool) {
 	positions := flashTextPositions(d, edit.query)
 	remaining := edit.count
 	if edit.forward {

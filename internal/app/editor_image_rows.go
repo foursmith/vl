@@ -161,7 +161,16 @@ func (t *tab) setEditorDisplayTop(row int) {
 }
 
 func (m *Model) visibleMarkdownImages(visit func(*markdownImageBlock)) {
-	if !m.editing() || !m.kittySupported || m.width < 30 || m.height < 8 || m.mainShowsSidebar() {
+	if !m.kittySupported || m.width < 30 || m.height < 8 || m.mainShowsSidebar() {
+		return
+	}
+	for p := range m.visibleGroups {
+		p.groupMarkdownImages(visit)
+	}
+}
+
+func (m *Model) groupMarkdownImages(visit func(*markdownImageBlock)) {
+	if !m.editing() {
 		return
 	}
 	t := &m.tabs[m.activeTab]

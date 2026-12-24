@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-func vimKeys(d *Document, v *Vim, keys ...string) string {
+func vimKeys(d *View, v *Vim, keys ...string) string {
 	var copied VimRegisterValue
 	for _, k := range keys {
 		handled, text := v.Handle(d, k, copied)
@@ -55,7 +55,7 @@ func TestVimBasicEdits(t *testing.T) {
 		{"combining delete", "é中", []string{"x"}, "中"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			d := &Document{Buffer: Buffer{Text: tt.text, Anchor: -1}}
+			d := NewView(tt.text)
 			v := &Vim{}
 			vimKeys(d, v, tt.keys...)
 			if d.Text != tt.want {
@@ -77,7 +77,7 @@ func TestVimMotions(t *testing.T) {
 		{[]string{"G"}, 2, 0}, {[]string{"2", "G"}, 1, 0}, {[]string{"G", "g", "g"}, 0, 0},
 		{[]string{"9", "l"}, 0, 9},
 	} {
-		d := &Document{Buffer: Buffer{Text: "  one two!!\nshort\nlast", Anchor: -1}}
+		d := NewView("  one two!!\nshort\nlast")
 		v := &Vim{}
 		vimKeys(d, v, tt.keys...)
 		row, col := d.Position()
@@ -120,7 +120,7 @@ func TestVimWordMotionMatchesDefaultVim(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			d := &Document{Buffer: Buffer{Text: tt.text, Anchor: -1}}
+			d := NewView(tt.text)
 			v := &Vim{}
 			for i, key := range tt.keys {
 				vimKeys(d, v, key)
@@ -134,7 +134,7 @@ func TestVimWordMotionMatchesDefaultVim(t *testing.T) {
 
 func TestVimUndoGroups(t *testing.T) {
 	for _, keys := range [][]string{{"i", "a", "b", "esc"}, {"c", "e", "a", "b", "esc"}, {"o", "a", "b", "esc"}, {"d", "d"}, {"x"}} {
-		d := &Document{Buffer: Buffer{Text: "one two\nthree", Anchor: -1}}
+		d := NewView("one two\nthree")
 		v := &Vim{}
 		vimKeys(d, v, keys...)
 		changed := d.Text
@@ -149,7 +149,7 @@ func TestVimUndoGroups(t *testing.T) {
 	}
 }
 func TestVimResetAndIndependentSessions(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "one", Anchor: -1}}
+	d := NewView("one")
 	v := &Vim{}
 	vimKeys(d, v, "i", "A", "esc", "i", "B", "esc", "u")
 	if d.Text != "Aone" {
@@ -165,14 +165,14 @@ func TestVimResetAndIndependentSessions(t *testing.T) {
 }
 
 func TestVimRegisterAcrossEditors(t *testing.T) {
-	a := &Document{Buffer: Buffer{Text: "one\ntwo", Anchor: -1}}
+	a := NewView("one\ntwo")
 	av := &Vim{}
 	vimKeys(a, av, "l", "y")
 	_, copied := av.Handle(a, "y", VimRegisterValue{})
 	if a.Cursor != 1 || copied != (VimRegisterValue{Text: "one\n", Linewise: true}) {
 		t.Fatal("line copy moved cursor or omitted register text")
 	}
-	b := &Document{Buffer: Buffer{Text: "other", Anchor: -1}}
+	b := NewView("other")
 	bv := &Vim{}
 	bv.Handle(b, "p", copied)
 	if b.Text != "other\none" {
@@ -181,7 +181,7 @@ func TestVimRegisterAcrossEditors(t *testing.T) {
 }
 
 func TestVimYankToLastLine(t *testing.T) {
-	d := &Document{Buffer: Buffer{Text: "one\ntwo\nthree\n", Anchor: -1}}
+	d := NewView("one\ntwo\nthree\n")
 	v := &Vim{}
 	vimKeys(d, v, "G")
 	if row, _ := d.Position(); row != 2 {
@@ -208,7 +208,7 @@ func TestVimPutRegisterValues(t *testing.T) {
 		{"repeat a counted put", "oXXXXXXne\ntwo", []string{"3", "p", "."}, VimRegisterValue{Text: "X"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			d := &Document{Buffer: Buffer{Text: "one\ntwo", Anchor: -1}}
+			d := NewView("one\ntwo")
 			v := &Vim{}
 			for _, key := range tt.keys {
 				v.Handle(d, key, tt.value)

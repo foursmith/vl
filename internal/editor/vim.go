@@ -24,7 +24,6 @@ type Vim struct {
 	InsertMode             bool
 	VisualMode, VisualLine bool
 	HanDictionary          func() *HanDictionary
-	visualAnchor           int
 	pending                string
 	register               VimRegister
 	count, prefixCount     int
@@ -60,7 +59,7 @@ func (v *Vim) countLabel() string {
 	return " " + strconv.Itoa(v.count)
 }
 
-func (v *Vim) Reset(d *Document) {
+func (v *Vim) Reset(d *View) {
 	d.EndEditGroup()
 	v.InsertMode = false
 	v.VisualMode, v.VisualLine = false, false
@@ -118,7 +117,7 @@ func (v *Vim) clearPending() {
 	v.surround = nil
 }
 
-func (v *Vim) clamp(d *Document) {
+func (v *Vim) clamp(d *View) {
 	row, col := d.Position()
 	end := d.LineOffset(row) + d.LineRuneCount(row)
 	d.Cursor = d.snap(d.Cursor, false)
@@ -127,7 +126,7 @@ func (v *Vim) clamp(d *Document) {
 	}
 }
 
-func (v *Vim) insert(d *Document) {
+func (v *Vim) insert(d *View) {
 	v.clearPending()
 	d.Anchor = -1
 	d.BeginEditGroup()
@@ -136,7 +135,7 @@ func (v *Vim) insert(d *Document) {
 
 // Handle processes a key and records text changes for dot repeat.
 // The result reports whether Vim consumed the key and text for the selected register.
-func (v *Vim) Handle(d *Document, key string, register VimRegisterValue) (bool, VimRegisterValue) {
+func (v *Vim) Handle(d *View, key string, register VimRegisterValue) (bool, VimRegisterValue) {
 	if v.pending == `"` {
 		switch key {
 		case "+":
@@ -214,7 +213,7 @@ func (v *Vim) Handle(d *Document, key string, register VimRegisterValue) (bool, 
 }
 
 // handleKey is also used for replay, which must leave the last change intact.
-func (v *Vim) handleKey(d *Document, key string) (bool, VimRegisterValue) {
+func (v *Vim) handleKey(d *View, key string) (bool, VimRegisterValue) {
 	if key == "esc" {
 		if v.InsertMode {
 			row, col := d.Position()
@@ -247,7 +246,7 @@ func (v *Vim) handleKey(d *Document, key string) (bool, VimRegisterValue) {
 	return v.handleNormal(d, key)
 }
 
-func (v *Vim) handleNormal(d *Document, key string) (bool, VimRegisterValue) {
+func (v *Vim) handleNormal(d *View, key string) (bool, VimRegisterValue) {
 	v.clamp(d)
 	d.Anchor = -1
 	if v.pending != "r" && appendVimCount(&v.count, key) {
@@ -331,7 +330,7 @@ func (v *Vim) handleNormal(d *Document, key string) (bool, VimRegisterValue) {
 	return true, copied
 }
 
-func (v *Vim) handleNormalPending(d *Document, key string) VimRegisterValue {
+func (v *Vim) handleNormalPending(d *View, key string) VimRegisterValue {
 	op, count := v.pending, v.pendingCount()
 	hadCount := v.prefixCount > 0 || v.count > 0
 	v.clearPending()
@@ -366,7 +365,7 @@ func (v *Vim) handleNormalPending(d *Document, key string) VimRegisterValue {
 	return v.handleOperator(d, op, key, count, hadCount)
 }
 
-func (v *Vim) syncCursor(d *Document) {
+func (v *Vim) syncCursor(d *View) {
 	if v.VisualMode {
 		v.SyncVisual(d)
 		return

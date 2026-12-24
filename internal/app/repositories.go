@@ -123,7 +123,7 @@ func repositoryFile(path, repo string) string {
 }
 
 func (m *Model) hasDirtyTabsInRepository(repo string) bool {
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		if t.doc == nil || !t.doc.Dirty() {
 			continue
 		}

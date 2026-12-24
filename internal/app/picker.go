@@ -152,22 +152,28 @@ func (m *Model) isPicker() bool {
 	}
 }
 
-func (m *Model) selectPickerChoice() tea.Cmd {
+func (m *Model) pickerChoice() (action, bool) {
 	m.syncPicker()
 	rows := m.filteredActions()
 	if len(rows) == 0 {
-		return nil
+		return action{}, false
 	}
 	a := rows[m.pickerIndex]
 	if a.disabled != "" {
 		m.notice = a.disabled
+		return action{}, false
+	}
+	return a, true
+}
+
+func (m *Model) selectPickerChoice() tea.Cmd {
+	a, ok := m.pickerChoice()
+	if !ok {
 		return nil
 	}
 	if a.run == nil {
 		if m.modal == "quick" && !m.commandPicker() && a.id != "" {
-			path := m.quickFilePath(a.id)
-			m.dismissDialog()
-			return m.openFileInExplorer(path)
+			return m.openQuickFile(a.id, false)
 		}
 		return nil
 	}

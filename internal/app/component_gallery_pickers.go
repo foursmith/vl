@@ -74,7 +74,7 @@ func initGalleryPicker(m *Model, kind string) {
 	case "statusBarStyles":
 		m.openStatusBarStylePicker()
 	case "fileSyntax":
-		m.tabs = []tab{{doc: &editor.Document{Path: "main.go"}, syntaxRecord: "preview"}}
+		m.tabs = []tab{{doc: (&editor.Document{Path: "main.go"}).NewView(), syntaxRecord: "preview"}}
 		m.activeTab = 0
 		m.openFileSyntaxPicker()
 	case "pullRequestFilter":

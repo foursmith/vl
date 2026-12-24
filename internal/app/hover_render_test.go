@@ -35,6 +35,9 @@ func assertFreshHoverFrame(t *testing.T, m *Model) {
 	t.Helper()
 	got := m.View()
 	fresh := *m
+	// A full comparison render needs its own workspace frame cache.
+	state := *m.workbenchState
+	fresh.workbenchState = &state
 	fresh.hoverOnly = false
 	fresh.renderFrame = frameCache{}
 	if want := fresh.View(); got.Content != want.Content || !reflect.DeepEqual(got.Cursor, want.Cursor) {

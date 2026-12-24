@@ -16,13 +16,24 @@ Press keys joined with `+` together. Press sequences such as `gg` and `Space w` 
 | Switch sidebar views | `Ctrl+1` through `Ctrl+5` for Explorer, Search, Changes, History, and Pull Requests. With sidebar focus, `Tab` / `Shift+Tab` cycle through the same views. |
 | Move focus between sidebar and editor | `F2`. Focusing the editor keeps the current preview tab. |
 | Show or hide the sidebar | `F12` |
-| Cycle editor tabs | `Ctrl+T` for next, `Ctrl+Shift+T` for previous. |
-| Save or close | `Ctrl+S` saves, `Ctrl+W` closes the current tab, and `Ctrl+Shift+W` closes the other tabs. |
+| Open to the right | `Ctrl+\` splits the current editor or opens the selected file to the right in Explorer and Go to File. |
+| Split down | `Ctrl+Shift+\` opens the current editor below. |
+| Focus another editor group | `F6` for next, `Shift+F6` for previous. |
+| Cycle tabs in the current group | `Ctrl+T` for next, `Ctrl+Shift+T` for previous. |
+| Save or close | `Ctrl+S` saves, `Ctrl+W` closes the current tab, and `Ctrl+Shift+W` closes the other tabs in the group. |
 | Switch workspace, open settings, or quit | `Ctrl+R` opens recent workspaces, `Ctrl+,` opens the configuration file, and `Ctrl+Q` quits. |
 | Refresh the current view | `F5`. In Search it reruns the query and keeps focus. In the editor it checks for changes on disk and keeps unsaved edits. |
 | Find actions for the current item | `F7` or right-click to open the context menu. |
 
-Closing tabs, switching workspaces, and quitting prompt when there are unsaved changes. In single-file mode, `Ctrl+G` lists files in the current file's directory, and closing the last tab quits. The arrow keys rotate the welcome artwork when it is visible and the main area has focus.
+Each group has its own tab bar. Click the split button on the right of the bar to split right, or hold `Alt` and click to split down. If your terminal sends the same key for both shortcuts, press `F7` in the editor and choose **Split Down**. In Explorer, hold `Alt` and click a file to open it to the right.
+
+Drag a divider to resize the groups. When space is tight, only the focused group is visible. To merge the groups, press `Ctrl+P` and choose **View: Join All Editor Groups**.
+
+Views of the same file share changes and undo history. Each view keeps its own cursor and scroll position. When you reopen a workspace, VL restores the split layout, each group's tabs, and the focused group.
+
+VL prompts for unsaved changes when you close the last view of a file, switch workspaces, or quit.
+
+In single-file mode, `Ctrl+G` lists files in the current file's directory, and closing the last tab quits. The arrow keys rotate the welcome artwork when it is visible and the main area has focus.
 
 ### Use the Leader key
 
@@ -183,8 +194,13 @@ Run **Preferences: Open Keyboard Shortcuts File** from the command palette to ed
   {"command": "editor.closeAllTabs", "keys": []},
   {"command": "editor.closeOtherTabs", "keys": "Ctrl+Shift+W"},
   {"command": "editor.closeTab", "keys": "Ctrl+W"},
+  {"command": "editor.focusNextGroup", "keys": "F6"},
+  {"command": "editor.focusPreviousGroup", "keys": "Shift+F6"},
+  {"command": "editor.joinGroups", "keys": []},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "editor.splitDown", "keys": "Ctrl+Shift+\\"},
+  {"command": "editor.splitRight", "keys": "Ctrl+\\"},
   {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
   {"command": "explorer.newFile", "keys": "c"},
   {"command": "explorer.rename", "keys": "i"},

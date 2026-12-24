@@ -148,6 +148,14 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 		{commandToggleDiffFileStage, false, []tea.KeyPressMsg{keypress('S'), shift('s')}, startsOperation},
 		{commandDiscardDiffChanges, false, []tea.KeyPressMsg{keypress('d')}, confirmsDiscard},
 		{commandDiscardDiffFile, false, []tea.KeyPressMsg{keypress('D'), shift('d')}, confirmsDiscard},
+		{commandSplitRight, false, []tea.KeyPressMsg{ctrl('\\')}, func(m *Model, _ tea.Cmd) bool { return m.grid != nil && !m.grid.down }},
+		{commandSplitDown, false, []tea.KeyPressMsg{ctrlShift('\\'), ctrlShift('|')}, func(m *Model, _ tea.Cmd) bool { return m.grid != nil && m.grid.down }},
+		{commandNextGroup, false, []tea.KeyPressMsg{keypress(tea.KeyF6)}, func(m *Model, _ tea.Cmd) bool { return m.editorGroup == m.grid.first.group && m.activeTab == 1 }},
+		{commandPreviousGroup, false, []tea.KeyPressMsg{shift(tea.KeyF6)}, func(m *Model, _ tea.Cmd) bool { return m.editorGroup == m.grid.first.group && m.activeTab == 1 }},
+		{commandJoinGroups, false, nil, func(m *Model, _ tea.Cmd) bool { return m.grid == nil && len(m.tabs) == 2 }},
+		{commandSplitRight, true, []tea.KeyPressMsg{ctrl('\\')}, func(m *Model, _ tea.Cmd) bool {
+			return m.grid != nil && !m.sidebar && m.editorGroup == m.grid.second.group && m.document().Document == m.grid.first.group.tabs[1].doc.Document
+		}},
 		{commandDiffLayout, false, nil, func(m *Model, _ tea.Cmd) bool { return m.split && m.diffLayout.split }},
 	}
 	covered := make(map[commandID]map[string]bool)
@@ -167,6 +175,8 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 			showShortcutTestDiff(m)
 		}
 		switch test.command {
+		case commandNextGroup, commandPreviousGroup, commandJoinGroups:
+			m.splitEditor(m.activeTab, false)
 		case commandDiffLayout:
 			m.split = false
 			m.Update(tea.WindowSizeMsg{Width: 180, Height: 40})

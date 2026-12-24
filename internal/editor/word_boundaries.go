@@ -36,7 +36,7 @@ func (d *Buffer) wordClassifier(dictionary func() *HanDictionary, mode wordBound
 	}
 }
 
-func (d *Buffer) adjacentWordStart(forward bool, dictionary func() *HanDictionary) int {
+func (d *View) adjacentWordStart(forward bool, dictionary func() *HanDictionary) int {
 	classify := d.wordClassifier(dictionary, whitespaceWord)
 	pos := d.Cursor
 	if forward {

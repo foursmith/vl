@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,9 +17,9 @@ import (
 
 func (m *Model) keepEditedTabs() bool {
 	changed := false
-	for i := range m.tabs {
-		if m.tabs[i].preview && m.tabs[i].dirty() {
-			m.tabs[i].preview = false
+	for t := range m.allTabs {
+		if t.preview && t.dirty() {
+			t.preview = false
 			changed = true
 		}
 	}
@@ -31,7 +32,7 @@ func (m *Model) openFile(path string) tea.Cmd {
 }
 
 func (m *Model) openDocument(path string, preview bool) bool {
-	index := m.openFileTab(path, preview)
+	index := m.openFileTab(path, preview, m.editorGroup)
 	if index < 0 {
 		return false
 	}
@@ -44,7 +45,7 @@ func (m *Model) openDocument(path string, preview bool) bool {
 }
 
 // openFileTab prepares the file or image without changing the active tab.
-func (m *Model) openFileTab(path string, preview bool) int {
+func (m *Model) openFileTab(path string, preview bool, group *editorGroup) int {
 	abs := path
 	if !filepath.IsAbs(abs) {
 		abs = filepath.Join(m.repo.Root, path)
@@ -53,9 +54,23 @@ func (m *Model) openFileTab(path string, preview bool) int {
 	if real, err := filepath.EvalSymlinks(abs); err == nil {
 		abs = real
 	}
-	for i := range m.tabs {
-		if m.tabs[i].diff == nil && m.tabs[i].path() == abs {
+	next := tab{preview: preview}
+	for i := range group.tabs {
+		if t := &group.tabs[i]; t.diff == nil && t.path() == abs {
 			return i
+		}
+	}
+	if m.grid != nil {
+		for t := range m.allTabs {
+			if t.diff != nil || t.path() != abs {
+				continue
+			}
+			if t.image != nil {
+				next.image = m.copyImageView(t.image)
+			} else {
+				next.cloneDocument(t)
+			}
+			return m.insertTab(group, next)
 		}
 	}
 	if m.renameInProgress != nil && m.renameInProgress.contains(abs) {
@@ -68,34 +83,46 @@ func (m *Model) openFileTab(path string, preview bool) int {
 			m.notice = m.tr(err.Error())
 			return -1
 		}
-		return m.insertTab(tab{image: newImageState(im, m.allocateImageID()), preview: preview})
+		next.image = newImageState(im, m.allocateImageID())
+		return m.insertTab(group, next)
 	}
 	d, err := editor.Open(abs)
 	if err != nil {
 		m.notice = m.tr(err.Error())
 		return -1
 	}
-	return m.insertTab(tab{doc: d, preview: preview})
+	next.doc = d
+	m.restoreFilePosition(&next)
+	return m.insertTab(group, next)
 }
 
-func (m *Model) insertTab(next tab) int {
+func (t *tab) cloneDocument(source *tab) {
+	t.doc = source.doc.Clone()
+	t.positionBaseline = source.positionBaseline
+	t.vim.VisualMode, t.vim.VisualLine = source.vim.VisualMode, source.vim.VisualLine
+	t.reloadSeq, t.diskNotice, t.reloadWhenClean = source.reloadSeq, source.diskNotice, source.reloadWhenClean
+}
+
+func (m *Model) insertTab(group *editorGroup, next tab) int {
 	defer m.syncWatch()
-	m.restoreFilePosition(&next)
+	if next.doc != nil {
+		next.doc.OnChange = m.documentChanged
+	}
 	m.restoreFileSyntax(&next)
 	m.keepEditedTabs()
 	if next.preview {
-		for i := range m.tabs {
-			if m.tabs[i].preview && !m.tabs[i].dirty() {
-				m.rememberFilePosition(&m.tabs[i])
-				m.retireImage(&m.tabs[i])
-				m.tabs[i].close()
-				m.tabs[i] = next
+		for i := range group.tabs {
+			if group.tabs[i].preview && !group.tabs[i].dirty() {
+				m.rememberFilePosition(&group.tabs[i])
+				m.retireImage(&group.tabs[i])
+				group.tabs[i].close()
+				group.tabs[i] = next
 				return i
 			}
 		}
 	}
-	m.tabs = append(m.tabs, next)
-	return len(m.tabs) - 1
+	group.tabs = append(group.tabs, next)
+	return len(group.tabs) - 1
 }
 
 func (t tab) dirty() bool { return t.doc != nil && t.doc.Dirty() }
@@ -123,32 +150,47 @@ func (t tab) path() string {
 func (m *Model) editing() bool { return m.document() != nil }
 
 // selectTab changes the displayed content while leaving keyboard focus where it is.
-func (m *Model) selectTab(index int) {
+func (m *Model) selectTab(index int) { m.selectGroupTab(m.editorGroup, index, false) }
+
+func (m *Model) selectGroupTab(group *editorGroup, index int, keepScroll bool) {
 	m.blurFileFind()
 	m.cancelLeader()
-	if m.activeTab >= 0 && m.activeTab < len(m.tabs) && m.activeTab != index {
-		m.rememberFilePosition(&m.tabs[m.activeTab])
+	if prev := m.activeEditorTab(); prev != nil && (m.editorGroup != group || m.activeTab != index) {
+		m.rememberFilePosition(prev)
+		if prev.doc != nil {
+			prev.doc.EndEditGroup()
+		}
 	}
+	if m.editorGroup != group {
+		m.editorGroup = group
+		m.layoutGroups()
+	}
+	t := &group.tabs[index]
 	m.stopTextDrag()
 	m.imagePan = nil
 	m.activeTab = index
 	m.outlineFocused = false
 	m.clampSidebarScroll()
 	m.diffState = m.emptyDiff
-	if t := &m.tabs[index]; t.diff != nil {
+	if t.diff != nil {
 		m.diffState = t.diff
 		m.lastFileRepository = t.diff.diffRepository
 		m.renderDiff()
 	} else {
 		m.lastFileRepository = m.fileRepository(t.path())
 	}
-	m.ensureEditor()
-	if im := m.tabs[index].image; im != nil {
+	if keepScroll && t.doc != nil {
+		m.syncEditorRows(t)
+		m.clampEditorScroll(t)
+	} else {
+		m.ensureEditor()
+	}
+	if im := t.image; im != nil {
 		m.imageUse++
 		im.lastUsed = m.imageUse
 	}
 	m.trimImageTabs()
-	if t := &m.tabs[index]; t.doc != nil && t.positionBaseline == nil {
+	if t.doc != nil && t.positionBaseline == nil {
 		t.capturePosition()
 	}
 	m.ensureTabVisible()
@@ -160,9 +202,8 @@ func (m *Model) activateTab(index int) {
 }
 
 func (m *Model) selectAdjacentTab(step int) {
-	count := len(m.tabs)
-	if count > 1 && m.activeTab >= 0 && m.activeTab < count {
-		m.activateTab((m.activeTab + step + count) % count)
+	if n := len(m.tabs); n > 1 && m.activeTab >= 0 {
+		m.activateTab((m.activeTab + step + n) % n)
 	}
 }
 
@@ -188,42 +229,36 @@ func (m *Model) closeTabAt(index int) tea.Cmd {
 	if index < 0 || index >= len(m.tabs) {
 		return nil
 	}
-	return m.requestCloseTabs(m.tabs[index : index+1])
+	return m.requestCloseTabs([]int{index})
 }
 
 func (m *Model) closeAllTabs() tea.Cmd {
-	return m.requestCloseTabs(append([]tab(nil), m.tabs...))
+	return m.closeOtherTabsExcept(-1)
 }
 
 func (m *Model) closeOtherTabsExcept(index int) tea.Cmd {
-	var close []tab
-	for i, t := range m.tabs {
+	var indices []int
+	for i := range m.tabs {
 		if i != index {
-			close = append(close, t)
+			indices = append(indices, i)
 		}
 	}
-	return m.requestCloseTabs(close)
+	return m.requestCloseTabs(indices)
 }
 
-func (m *Model) requestCloseTabs(tabs []tab) tea.Cmd {
-	var docs []*editor.Document
-	for _, target := range tabs {
-		if target.doc != nil {
-			docs = append(docs, target.doc)
-			continue
-		}
-		for i, t := range m.tabs {
-			if t.diff == target.diff && t.image == target.image {
-				m.removeTabAt(i)
-				break
-			}
+func (m *Model) requestCloseTabs(indices []int) tea.Cmd {
+	// Remove views back to front, then prompt for the last view of each
+	// document in the original tab order.
+	m.closeQueue = nil
+	for _, i := range slices.Backward(indices) {
+		doc := m.tabs[i].doc
+		if doc == nil || m.sharedDocument(doc) {
+			m.removeTabAt(i)
+		} else {
+			m.closeQueue = append(m.closeQueue, doc)
 		}
 	}
-	return m.requestClose(docs)
-}
-
-func (m *Model) requestClose(docs []*editor.Document) tea.Cmd {
-	m.closeQueue = docs
+	slices.Reverse(m.closeQueue)
 	return m.advanceClose()
 }
 
@@ -272,45 +307,59 @@ func (m *Model) chooseClose(choice string) tea.Cmd {
 	return m.advanceClose()
 }
 
-func (m *Model) removeTab(doc *editor.Document) {
-	for i, t := range m.tabs {
-		if t.doc == doc && doc != nil {
-			m.removeTabAt(i)
-			return
+func (m *Model) removeTab(view *editor.View) {
+	for g := range m.allGroups {
+		for i := range g.tabs {
+			if view != nil && g.tabs[i].doc == view {
+				m.removeGroupTab(g, i)
+				return
+			}
 		}
 	}
 }
 
 func (m *Model) removeTabAt(index int) {
+	m.removeGroupTab(m.editorGroup, index)
+}
+
+func (m *Model) removeGroupTab(g *editorGroup, index int) {
 	m.lastClickKey = ""
-	t := &m.tabs[index]
+	t := &g.tabs[index]
 	m.rememberFilePosition(t)
 	m.retireImage(t)
 	t.close()
-	wasActive := index == m.activeTab
-	copy(m.tabs[index:], m.tabs[index+1:])
-	m.tabs[len(m.tabs)-1] = tab{}
-	m.tabs = m.tabs[:len(m.tabs)-1]
-	if index < m.activeTab {
-		m.activeTab--
+	wasActive := index == g.activeTab
+	if wasActive && g == m.editorGroup && t.doc != nil {
+		t.doc.EndEditGroup()
+	}
+	g.tabs = slices.Delete(g.tabs, index, index+1)
+	if index < g.activeTab {
+		g.activeTab--
+	} else if wasActive {
+		g.activeTab = min(index, len(g.tabs)-1)
+	}
+	focused := g == m.editorGroup
+	if len(g.tabs) == 0 && m.grid != nil {
+		if focused {
+			m.editorGroup = m.adjacentGroup(-1)
+		}
+		m.pruneGroups()
 	}
 	if len(m.tabs) == 0 {
-		m.activeTab = -1
 		m.outlineFocused = false
 		m.clampSidebarScroll()
 		m.diffState = m.emptyDiff
 		m.sidebar = !m.editorOnly
-	} else if wasActive {
-		next := min(index, len(m.tabs)-1)
-		if m.sidebar {
-			m.selectTab(next)
-		} else {
-			m.activateTab(next)
+	} else if focused && wasActive {
+		m.selectGroupTab(m.editorGroup, m.activeTab, len(g.tabs) == 0)
+		if !m.sidebar {
+			m.focusEditor()
 		}
 	}
 	m.syncWatch()
-	m.ensureEditor()
-	m.ensureTabVisible()
+	if len(g.tabs) > 0 {
+		m.forGroup(g).ensureTabVisible()
+	}
 }
 
 func (t *tab) close() {
@@ -404,7 +453,7 @@ func (m *Model) tabLayout() []tabSlot {
 	if len(all) == 0 {
 		return nil
 	}
-	w := m.mainWidth()
+	w := m.mainWidth() - m.splitButtonWidth()
 	total := 0
 	for i := range all {
 		extra := 0
@@ -445,7 +494,7 @@ func (m *Model) tabLayout() []tabSlot {
 }
 
 func (m *Model) ensureTabVisible() {
-	count := len(m.tabs)
+	count, active := len(m.tabs), m.activeTab
 	m.tabStart = min(max(0, m.tabStart), max(0, count-1))
 	for tries := 0; tries < count; tries++ {
 		for _, slot := range m.tabLayout() {
@@ -453,8 +502,8 @@ func (m *Model) ensureTabVisible() {
 				return
 			}
 		}
-		if m.activeTab < m.tabStart {
-			m.tabStart = max(0, m.activeTab)
+		if active < m.tabStart {
+			m.tabStart = max(0, active)
 		} else {
 			m.tabStart++
 		}
@@ -485,7 +534,7 @@ func (m *Model) tabSlotAt(x int) (tabSlot, bool) {
 }
 
 func (m *Model) tabHoverColumn() int {
-	if m.hoverY != tabRow || m.editorOnly || m.modal != "" || m.contextMenu != nil ||
+	if m.hoverY != m.mainY() || !m.showTabBar() || m.modal != "" || m.contextMenu != nil ||
 		m.resizingSidebar || m.mainShowsSidebar() {
 		return -1
 	}
@@ -501,6 +550,9 @@ func (m *Model) hoveredTab() int {
 
 func (m *Model) clickTab(msg tea.MouseClickMsg) tea.Cmd {
 	x := msg.X - m.mainX()
+	if msg.Button == tea.MouseLeft && x >= m.mainWidth()-m.splitButtonWidth() {
+		return m.splitEditor(m.activeTab, msg.Mod.Contains(tea.ModAlt))
+	}
 	slot, ok := m.tabSlotAt(x)
 	if !ok {
 		return nil
@@ -513,7 +565,7 @@ func (m *Model) clickTab(msg tea.MouseClickMsg) tea.Cmd {
 		return nil
 	}
 	m.lastClickKey = ""
-	if msg.Button == tea.MouseMiddle || msg.Button == tea.MouseLeft && msg.Y == tabRow &&
+	if msg.Button == tea.MouseMiddle || msg.Button == tea.MouseLeft && msg.Y == m.mainY() &&
 		x >= slot.x+slot.width-3 && (slot.index == m.activeTab || slot.contains(m.tabHoverColumn())) {
 		return m.closeTabAt(slot.index)
 	}
@@ -573,7 +625,7 @@ func (m *Model) tabBar() string {
 				divider = theme.Style(m.colors.TabBorder, bg).Render("│")
 			}
 			indicator := " "
-			if active {
+			if active && !m.inactiveGroup {
 				indicator = theme.Style(m.colors.TabActiveBorderTop, bg).Render("▎")
 			}
 			content := indicator + row(glyph, 2, color, bg) + theme.TextStyle(fg, bg).Italic(preview).Underline(m.monochrome && active).Render(label) + closeButton + divider
@@ -581,12 +633,19 @@ func (m *Model) tabBar() string {
 		}
 		x = slot.x + slot.width
 	}
+	if width := m.splitButtonWidth(); width > 0 {
+		color := m.colors.Muted
+		if hoverX >= w-width && hoverX < w {
+			color = m.colors.Accent
+		}
+		return row(text, w-width, m.colors.Foreground, m.colors.Panel) + row(" "+m.symbol(symbolDiffSplit)+" ", width, color, m.colors.Panel)
+	}
 	return row(text, w, m.colors.Foreground, m.colors.Panel)
 }
 
 func (m *Model) fileDirty(path string) bool {
 	path = filepath.Join(m.repo.Root, path)
-	for _, tab := range m.tabs {
+	for tab := range m.allTabs {
 		if tab.doc != nil && tab.doc.Path == path && tab.doc.Dirty() {
 			return true
 		}
@@ -595,7 +654,7 @@ func (m *Model) fileDirty(path string) bool {
 }
 
 func (m *Model) hasDirtyTabs() bool {
-	for _, t := range m.tabs {
+	for t := range m.allTabs {
 		if t.dirty() {
 			return true
 		}

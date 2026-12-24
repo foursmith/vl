@@ -400,6 +400,9 @@ func (m *Model) clickSidebar(msg tea.MouseClickMsg) tea.Cmd {
 	if entry == nil {
 		return nil
 	}
+	if msg.Mod.Contains(tea.ModAlt) && m.section == explorer && entry.file != "" {
+		return m.openSideEntry(*entry)
+	}
 	if entry.repoHeader && layout.branchAt(msg.X) {
 		m.lastClickKey = ""
 		return m.openBranchPicker(entry.repository, "")

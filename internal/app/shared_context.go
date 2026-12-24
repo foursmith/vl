@@ -44,7 +44,8 @@ func (r *Runtime) publishContext() {
 func (m *Model) sharedContext() config.SharedContext {
 	root := m.repo.WorkspaceRoot()
 	result := config.SharedContext{Workspace: root, Tabs: make([]config.ContextTab, 0, len(m.tabs))}
-	for i, tab := range m.tabs {
+	active := m.activeEditorTab()
+	for tab := range m.allTabs {
 		path, kind := tab.path(), "file"
 		switch {
 		case tab.diff != nil:
@@ -54,7 +55,7 @@ func (m *Model) sharedContext() config.SharedContext {
 		}
 		item := config.ContextTab{Kind: kind, Path: contextPath(root, path)}
 		result.Tabs = append(result.Tabs, item)
-		if i != m.activeTab {
+		if tab != active {
 			continue
 		}
 		view := &config.ContextView{ContextTab: item}

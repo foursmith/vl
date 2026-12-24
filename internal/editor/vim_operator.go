@@ -7,7 +7,7 @@ import (
 	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 
-func characterRangeEnd(d *Document, count int) (int, bool) {
+func characterRangeEnd(d *View, count int) (int, bool) {
 	row, _ := d.Position()
 	end := d.Cursor
 	lineEnd := d.LineOffset(row) + d.LineRuneCount(row)
@@ -20,7 +20,7 @@ func characterRangeEnd(d *Document, count int) (int, bool) {
 	return end, true
 }
 
-func replaceCharacter(d *Document, key string, count int) {
+func replaceCharacter(d *View, key string, count int) {
 	end, full := characterRangeEnd(d, count)
 	if !full {
 		return
@@ -48,7 +48,7 @@ func replaceCharacter(d *Document, key string, count int) {
 	d.EndEditGroup()
 }
 
-func (v *Vim) handleOperator(d *Document, op, key string, count int, hadCount bool) VimRegisterValue {
+func (v *Vim) handleOperator(d *View, op, key string, count int, hadCount bool) VimRegisterValue {
 	switch op {
 	case "di", "da", "ci", "ca", "yi", "ya":
 		if start, end, ok := v.textObject(d, key, op[1] == 'i', count); ok {
@@ -79,7 +79,7 @@ func (v *Vim) handleOperator(d *Document, op, key string, count int, hadCount bo
 	return VimRegisterValue{}
 }
 
-func (v *Vim) operateMotion(d *Document, op, key string, count int) VimRegisterValue {
+func (v *Vim) operateMotion(d *View, op, key string, count int) VimRegisterValue {
 	start := d.Cursor
 	if op == "c" && key == "w" && wordClass(d.wordRuneAt(start)) != 0 {
 		// Include the current word, even when the cursor is on its last character.
@@ -118,7 +118,7 @@ func (v *Vim) operateMotion(d *Document, op, key string, count int) VimRegisterV
 	return v.operate(d, op, start, end, false)
 }
 
-func (v *Vim) operateLineRange(d *Document, op string, first, last int) VimRegisterValue {
+func (v *Vim) operateLineRange(d *View, op string, first, last int) VimRegisterValue {
 	first, last = min(first, last), max(first, last)
 	cursor := d.Cursor
 	start := d.LineOffset(first)
@@ -133,7 +133,7 @@ func (v *Vim) operateLineRange(d *Document, op string, first, last int) VimRegis
 	return copied
 }
 
-func (v *Vim) operate(d *Document, op string, start, end int, linewise bool) VimRegisterValue {
+func (v *Vim) operate(d *View, op string, start, end int, linewise bool) VimRegisterValue {
 	if start > end {
 		start, end = end, start
 	}

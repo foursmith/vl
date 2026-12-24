@@ -275,6 +275,11 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 		}
 		if m.section == explorer {
 			if entry != nil {
+				if entry.file != "" {
+					open := m.commandAction(commandSplitRight, "Open to the Side", "", "")
+					open.run = bind(open.run)
+					actions = append(actions, open)
+				}
 				if entry.folder != "" && strings.Contains(entry.label, "/") {
 					add(m.tr("Split Folders"), sidebarKeys.SplitFolders.Help().Key, bind(m.splitFolderChain))
 				}
@@ -357,8 +362,8 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 				actions = append(actions, m.copyPathActions(path)...)
 			}
 		}
-	} else if x >= m.mainX() && x < m.mainX()+m.mainWidth() && !m.mainShowsSidebar() && y >= 0 && y < m.bodyHeight() {
-		if !m.editorOnly && y == tabRow {
+	} else if x >= m.mainX() && x < m.mainX()+m.mainWidth() && !m.mainShowsSidebar() && y >= m.mainY() && y < m.mainBottom() {
+		if m.showTabBar() && y == m.mainY() {
 			actions = m.tabContextActions(x - m.mainX())
 		} else {
 			m.focusEditor()
@@ -378,6 +383,9 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 					actions = append(actions, m.commandAction(commandDiffLayout, "Toggle Inline View", "", ""), m.commandAction(commandFind, "Find…", "", ""))
 				} else if m.currentImage() != nil {
 					add(m.tr("Fit to Window"), imageKeys.Fit.Help().Key, func() tea.Cmd { m.resetImageZoom(); return nil })
+				}
+				if m.canSplit(m.activeTab) {
+					actions = append(actions, m.commandAction(commandSplitRight, "Split Right", "", ""), m.commandAction(commandSplitDown, "Split Down", "", ""))
 				}
 				path := m.tabs[m.activeTab].path()
 				if !m.editorOnly && !m.gitUnavailable {
@@ -404,6 +412,12 @@ func (m *Model) tabContextActions(x int) []action {
 			m.commandAction(commandClose, "Close", "", targetKey),
 			m.commandAction(commandCloseOthers, "Close Others", "", targetKey),
 			m.commandAction(commandCloseAll, "Close All", "", ""),
+		}
+		if m.canSplit(slot.index) {
+			actions = append(actions, m.commandAction(commandSplitRight, "Split Right", "", targetKey), m.commandAction(commandSplitDown, "Split Down", "", targetKey))
+		}
+		if m.grid != nil {
+			actions = append(actions, m.commandAction(commandJoinGroups, "Join All Editor Groups", "", ""))
 		}
 		if !m.gitUnavailable {
 			actions = append(actions, m.fileHistoryAction(target.path()))

@@ -14,7 +14,7 @@ const inputRuneLimit = 2000
 
 type textInput struct {
 	Placeholder  string
-	buffer       editor.Buffer
+	buffer       *editor.View
 	focused      bool
 	styles       inputStyles
 	viewportLeft int // Byte offset kept stable when the mouse moves the caret.
@@ -26,7 +26,8 @@ func (i *textInput) Position() int { return i.buffer.Cursor }
 
 func (i *textInput) SetValue(value string) {
 	value = singleLineInput(value, inputRuneLimit)
-	i.buffer = editor.Buffer{Text: value, Cursor: utf8.RuneCountInString(value), Anchor: -1}
+	i.buffer = editor.NewView(value)
+	i.buffer.Cursor = utf8.RuneCountInString(value)
 	i.viewportLeft = 0
 	i.revision++
 }
@@ -80,7 +81,7 @@ func (i *textInput) update(msg tea.Msg, dictionary func() *editor.HanDictionary)
 		if msg.Text != "" {
 			i.insert(msg.Text)
 		} else {
-			editBufferKey(&i.buffer, msg.String(), dictionary)
+			editBufferKey(i.buffer, msg.String(), dictionary)
 		}
 	case tea.PasteMsg:
 		i.insert(msg.Content)

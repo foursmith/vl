@@ -65,7 +65,7 @@ func TestDisplayLanguagePickerPersistsAndRestores(t *testing.T) {
 func TestDisplayLanguagePreservesEditingAndFitsBothLanguages(t *testing.T) {
 	m := tabWorkspace(t, 0)
 	defer m.Close()
-	doc := &editor.Document{Buffer: editor.Buffer{Text: "Changes\n更改\n", Anchor: -1}, Path: filepath.Join(m.repo.Root, "Changes.go")}
+	doc := (&editor.Document{Buffer: editor.Buffer{Text: "Changes\n更改\n"}, Path: filepath.Join(m.repo.Root, "Changes.go")}).NewView()
 	doc.Insert("unsaved")
 	m.tabs = []tab{{doc: doc}}
 	m.activeTab = 0

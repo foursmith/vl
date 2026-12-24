@@ -43,7 +43,7 @@ func (m *Model) nativeImageFrame() *nativeImageFrame {
 			})
 		}
 	}
-	m.visibleImageSurfaces(func(im *imageState, bounds image.Rectangle) {
+	m.visibleImageSurfaces(func(_ *Model, im *imageState, bounds image.Rectangle) {
 		region := im.region
 		if im.upload == nil || !im.upload.sent || im.renderErr != nil || im.content == nil ||
 			region.Columns > bounds.Dx() || region.Rows > bounds.Dy() {

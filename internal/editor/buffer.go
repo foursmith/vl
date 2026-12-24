@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -11,29 +12,28 @@ const (
 	maxUndoSteps = 128
 )
 
-// Buffer holds text, selection, and edit history independently of a file.
+// Buffer holds the text, its indexes and the shared undo history.
 type Buffer struct {
-	Text           string
-	Cursor, Anchor int
-	ReadOnly       bool
-	selectionKind  uint8
-	indexedText    string
-	lines          []string
-	lineOffsets    []int
-	byteOffsets    []int
-	plainASCII     []bool
-	graphemes      map[int][]int
-	hanWordRun     hanWordRun
-	wordPosition   wordPosition
-	runeCount      int
-	undo, redo     []editState
-	readHistory    func() ([]editState, []editState)
-	editGroup      bool
-	groupRecorded  bool
-	groupStart     editState
+	Text          string
+	ReadOnly      bool
+	indexedText   string
+	lines         []string
+	lineOffsets   []int
+	byteOffsets   []int
+	plainASCII    []bool
+	graphemes     map[int][]int
+	hanWordRun    hanWordRun
+	wordPosition  wordPosition
+	runeCount     int
+	undo, redo    []editState
+	readHistory   func() ([]editState, []editState)
+	editGroup     *View
+	groupRecorded bool
+	groupStart    editState
 }
 
 type editState struct {
+	change         TextChange
 	text           string
 	cursor, anchor int
 	selectionKind  uint8
@@ -95,21 +95,33 @@ func (d *Buffer) LineRuneCount(line int) int {
 
 func (d *Buffer) PlainASCII(line int) bool { d.Lines(); return d.plainASCII[line] }
 
-func (d *Buffer) Edit(text string) {
-	if d.ReadOnly {
-		return
-	}
-	if text == d.Text {
-		return
+func (d *View) record(change TextChange) {
+	if d.editGroup != nil && d.editGroup != d {
+		d.EndEditGroup()
 	}
 	d.loadUndoHistory()
-	if !d.editGroup || !d.groupRecorded {
+	if d.editGroup == nil || !d.groupRecorded {
 		snapshot := d.state()
-		if d.editGroup {
+		if d.editGroup != nil {
 			snapshot = d.groupStart
+			// A typing group can extend this range after OnChange has received
+			// its own immutable snapshot of the individual keystroke.
+			change.spans = slices.Clone(change.spans)
 		}
+		snapshot.change = change
+		snapshot.change.reverse = true
 		d.undo = append(d.undo, snapshot)
 		d.groupRecorded = true
+	} else {
+		group := &d.undo[len(d.undo)-1].change
+		last := &group.spans[len(group.spans)-1]
+		first := change.spans[0]
+		if last.start == last.end && first.start == first.end && last.nextEnd == first.start {
+			// Consecutive typed characters form one insertion.
+			last.nextEnd = first.nextEnd
+			change.spans = change.spans[1:]
+		}
+		group.spans = append(group.spans, change.spans...)
 	}
 	budget := 0
 	for i := len(d.undo) - 1; i >= 0; i-- {
@@ -121,61 +133,51 @@ func (d *Buffer) Edit(text string) {
 		}
 	}
 	d.redo = nil
-	d.Text = text
 }
 
-func (d *Buffer) state() editState { return editState{d.Text, d.Cursor, d.Anchor, d.selectionKind} }
-func (d *Buffer) restore(s editState) {
-	d.Text, d.Cursor, d.Anchor, d.selectionKind = s.text, s.cursor, s.anchor, s.selectionKind
+func (d *View) state() editState {
+	return editState{text: d.Text, cursor: d.Cursor, anchor: d.Anchor, selectionKind: d.selectionKind}
 }
 
 // BeginEditGroup combines a modal edit and its typed text into one undo step.
-func (d *Buffer) BeginEditGroup() {
-	if !d.editGroup {
-		d.editGroup = true
+func (d *View) BeginEditGroup() {
+	if d.editGroup != d {
+		d.editGroup = d
 		d.groupRecorded = false
 		d.groupStart = d.state()
 	}
 }
 func (d *Buffer) EndEditGroup() {
-	d.editGroup = false
+	d.editGroup = nil
 	d.groupRecorded = false
 	d.groupStart = editState{}
 }
 
-func (d *Buffer) Undo() {
+func (d *View) Undo() { d.moveHistory(&d.undo, &d.redo) }
+func (d *View) Redo() { d.moveHistory(&d.redo, &d.undo) }
+
+func (d *View) moveHistory(from, to *[]editState) {
 	if d.ReadOnly {
 		return
 	}
 	d.EndEditGroup()
 	d.loadUndoHistory()
-	if len(d.undo) == 0 {
+	last := len(*from) - 1
+	if last < 0 {
 		return
 	}
-	d.redo = append(d.redo, d.state())
-	last := len(d.undo) - 1
-	d.restore(d.undo[last])
-	d.undo[last] = editState{}
-	d.undo = d.undo[:last]
+	s := (*from)[last]
+	(*from)[last] = editState{}
+	*from = (*from)[:last]
+	current := d.state()
+	current.change = s.change
+	current.change.reverse = !s.change.reverse
+	*to = append(*to, current)
+	d.Text, d.Cursor, d.Anchor, d.selectionKind = s.text, s.cursor, s.anchor, s.selectionKind
+	d.notify(s.change)
 }
 
-func (d *Buffer) Redo() {
-	if d.ReadOnly {
-		return
-	}
-	d.EndEditGroup()
-	d.loadUndoHistory()
-	if len(d.redo) == 0 {
-		return
-	}
-	d.undo = append(d.undo, d.state())
-	last := len(d.redo) - 1
-	d.restore(d.redo[last])
-	d.redo[last] = editState{}
-	d.redo = d.redo[:last]
-}
-
-func (d *Buffer) Selection() (int, int) {
+func (d *View) Selection() (int, int) {
 	if d.Anchor < 0 || d.Anchor == d.Cursor && d.selectionKind == 0 {
 		pos := d.snap(d.Cursor, false)
 		return pos, pos
@@ -215,14 +217,14 @@ func (d *Buffer) ByteOffset(cursor int) int {
 	return offset + len(d.lines[line])
 }
 
-func (d *Buffer) SelectedText() string {
+func (d *View) SelectedText() string {
 	a, b := d.Selection()
 	return d.Text[d.ByteOffset(a):d.ByteOffset(b)]
 }
-func (d *Buffer) SelectAll() { d.Lines(); d.selectionKind = 0; d.Anchor = 0; d.Cursor = d.runeCount }
+func (d *View) SelectAll() { d.Lines(); d.selectionKind = 0; d.Anchor = 0; d.Cursor = d.runeCount }
 
 // SelectVisual keeps the cursor on a character while including both endpoints.
-func (d *Buffer) SelectVisual(anchor, cursor int, linewise bool) {
+func (d *View) SelectVisual(anchor, cursor int, linewise bool) {
 	d.Anchor = d.snap(anchor, false)
 	d.Cursor = d.snap(cursor, false)
 	d.selectionKind = 1
@@ -230,23 +232,24 @@ func (d *Buffer) SelectVisual(anchor, cursor int, linewise bool) {
 		d.selectionKind = 2
 	}
 }
-func (d *Buffer) ClearSelection() { d.Anchor = -1; d.selectionKind = 0 }
+func (d *View) ClearSelection() { d.Anchor = -1; d.selectionKind = 0 }
 
-func (d *Buffer) Insert(text string) {
+func (d *View) Insert(text string) {
 	if d.ReadOnly {
 		return
 	}
 	a, b := d.Selection()
 	start, end := d.ByteOffset(a), d.ByteOffset(b)
 	text = strings.ReplaceAll(text, "\r\n", "\n")
-	d.Edit(d.Text[:start] + text + d.Text[end:])
-	d.Cursor, d.Anchor = a+utf8.RuneCountInString(text), -1
+	d.ReplaceBytes(start, end, text)
+	d.Cursor = a + utf8.RuneCountInString(text)
+	d.ClearSelection()
 	if !knownBoundary(d.Text, start+len(text)) {
 		d.Cursor = d.snap(d.Cursor, true)
 	}
 }
 
-func (d *Buffer) Delete(backward bool) {
+func (d *View) Delete(backward bool) {
 	if d.ReadOnly {
 		return
 	}
@@ -264,9 +267,9 @@ func (d *Buffer) Delete(backward bool) {
 	d.deleteRange(a, b)
 }
 
-func (d *Buffer) deleteRange(start, end int) {
+func (d *View) deleteRange(start, end int) {
 	a, b := d.ByteOffset(start), d.ByteOffset(end)
-	d.Edit(d.Text[:a] + d.Text[b:])
+	d.ReplaceBytes(a, b, "")
 	d.Cursor = start
 	d.ClearSelection()
 	if !knownBoundary(d.Text, a) {
@@ -275,7 +278,7 @@ func (d *Buffer) deleteRange(start, end int) {
 }
 
 // DeleteToLineBoundary removes text on one side of the caret on its current line.
-func (d *Buffer) DeleteToLineBoundary(backward bool) bool {
+func (d *View) DeleteToLineBoundary(backward bool) bool {
 	if d.ReadOnly {
 		return false
 	}
@@ -292,7 +295,7 @@ func (d *Buffer) DeleteToLineBoundary(backward bool) bool {
 	return true
 }
 
-func (d *Buffer) Position() (int, int) {
+func (d *View) Position() (int, int) {
 	return d.positionAt(d.Cursor)
 }
 
@@ -303,12 +306,12 @@ func (d *Buffer) positionAt(offset int) (int, int) {
 	return line, cursor - d.lineOffsets[line]
 }
 
-func (d *Buffer) Move(key string, selectText bool) {
+func (d *View) Move(key string, selectText bool) {
 	d.MoveWithDictionary(key, selectText, nil)
 }
 
 // MoveWithDictionary uses Chinese word boundaries for Ctrl+Left and Ctrl+Right.
-func (d *Buffer) MoveWithDictionary(key string, selectText bool, dictionary func() *HanDictionary) {
+func (d *View) MoveWithDictionary(key string, selectText bool, dictionary func() *HanDictionary) {
 	d.selectionKind = 0
 	d.Cursor = d.snap(d.Cursor, false)
 	if !selectText && d.Anchor >= 0 && d.Anchor != d.Cursor && (key == "left" || key == "right") {
@@ -358,10 +361,16 @@ func (d *Buffer) MoveWithDictionary(key string, selectText bool, dictionary func
 	d.Cursor = d.snap(d.Cursor, key == "ctrl+right" || key == "right")
 }
 
-func (d *Buffer) SetPosition(row, col int) {
-	d.selectionKind = 0
+func (d *View) SetPosition(row, col int) {
+	d.MoveTo(row, col)
+	d.ClearSelection()
+}
+
+// MoveTo moves the cursor without changing the anchor of a visual selection.
+func (d *View) MoveTo(row, col int) { d.Cursor = d.offsetAt(row, col) }
+
+func (d *Buffer) offsetAt(row, col int) int {
 	lines := d.Lines()
 	row = min(max(0, row), len(lines)-1)
-	d.Cursor = d.snap(d.LineOffset(row)+min(max(0, col), d.LineRuneCount(row)), false)
-	d.Anchor = -1
+	return d.snap(d.lineOffsets[row]+min(max(0, col), d.LineRuneCount(row)), false)
 }
