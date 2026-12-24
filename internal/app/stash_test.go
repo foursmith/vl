@@ -26,7 +26,7 @@ func TestStashPickerReviewsNestedRepositoryFiles(t *testing.T) {
 	}
 	found := false
 	for _, a := range m.actions() {
-		if a.id == "git.stashList" {
+		if a.id == "git.manageStashes" {
 			drain(t, m, a.run())
 			found = true
 			break

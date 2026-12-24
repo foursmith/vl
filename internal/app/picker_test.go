@@ -195,7 +195,7 @@ func TestCommandPaletteOmitsLocalChangeAndDiffActions(t *testing.T) {
 	showDiffFixture(m)
 	m.sidebar, m.diffChange = false, change
 	for _, a := range m.commandActions() {
-		if strings.HasPrefix(a.id, "diff.") && a.id != string(commandDiffLayout) {
+		if strings.HasPrefix(a.id, "diff.") {
 			t.Errorf("local diff action %q listed in the command palette", a.id)
 		}
 	}
@@ -250,7 +250,7 @@ func TestCommandPaletteAlphabeticalOrderAndLastUsed(t *testing.T) {
 		t.Fatalf("last command not first: %q", rows[0].id)
 	}
 	checkSorted(rows[1:])
-	m.input.SetValue(">file.save")
+	m.input.SetValue(">editor.save")
 	m.selectPickerChoice()
 	if m.lastCommand != string(commandSidebar) {
 		t.Fatal("disabled command replaced last used command")
@@ -268,13 +268,7 @@ func TestQuickPickerSwitchesWithEditableCommandPrefix(t *testing.T) {
 	m := tabWorkspace(t, 1)
 	defer m.Close()
 	m.snapshot.Files = []string{"file0.go"}
-	m.openPalette()
-	m.selectPickerIndex(5)
-	m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
-	rows := m.filteredActions()
-	if m.modal != "quick" || m.input.Value() != "" || m.pickerIndex != 0 || len(rows) != 1 || rows[0].id != "file0.go" {
-		t.Fatal("deleting > did not switch to file search and reset selection")
-	}
+	m.openQuickFiles()
 	m.Update(tea.KeyPressMsg{Code: 'f', Text: "file0"})
 	if rows := m.filteredActions(); len(rows) != 1 || rows[0].id != "file0.go" {
 		t.Fatal("typing did not filter file results")
@@ -282,19 +276,6 @@ func TestQuickPickerSwitchesWithEditableCommandPrefix(t *testing.T) {
 	drain(t, m, press(m, "enter"))
 	if m.document() == nil || m.lastCommand != "" {
 		t.Fatal("file selection did not open the file or changed command history")
-	}
-	m.openQuickFiles()
-	m.Update(tea.KeyPressMsg{Code: '>', Text: ">"})
-	if !m.commandPicker() || len(m.filteredActions()) != len(m.actions()) {
-		t.Fatal("typing > did not switch to commands")
-	}
-	m.Update(tea.PasteMsg{Content: "Appearance: Toggle Sidebar Visibility"})
-	if rows := m.filteredActions(); len(rows) != 1 || rows[0].id != string(commandSidebar) {
-		t.Fatal("command prefix was included in the search query")
-	}
-	drain(t, m, press(m, "enter"))
-	if m.lastCommand != string(commandSidebar) {
-		t.Fatal("command selection did not update history")
 	}
 	m.openQuickFiles()
 	m.Update(tea.PasteMsg{Content: ">Appearance: Toggle Sidebar Visibility"})
@@ -308,5 +289,135 @@ func TestQuickPickerSwitchesWithEditableCommandPrefix(t *testing.T) {
 	press(m, "ctrl+p")
 	if !m.commandPicker() || m.input.Value() != ">" {
 		t.Fatal("Ctrl+P did not reset to command search")
+	}
+}
+
+func TestQuickPickerCommandPrefixes(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.snapshot.Files = []string{"src/main.go", ":sp"}
+	m.lastCommand = string(commandSplitRight)
+	m.openPalette()
+	want := m.filteredActions()
+	for _, prefix := range []string{":", ">", "/"} {
+		m.openQuickFiles()
+		press(m, prefix)
+		rows := m.filteredActions()
+		if !m.commandPicker() || m.hasPickerIgnoreToggle() || len(rows) != len(want) {
+			t.Fatalf("%s did not open the full command palette", prefix)
+		}
+		for i, a := range rows {
+			if a.id != want[i].id || a.label != want[i].label || a.key != want[i].key || a.disabled != want[i].disabled {
+				t.Fatalf("%s result %d = %+v, want %+v", prefix, i, a, want[i])
+			}
+		}
+		m.selectPickerIndex(5)
+		m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+		if m.modal != "quick" || m.input.Value() != "" || m.pickerIndex != 0 || len(m.filteredActions()) != len(m.snapshot.Files) {
+			t.Fatalf("deleting %s did not restore file search", prefix)
+		}
+		press(m, prefix)
+		for _, key := range "split" {
+			press(m, string(key))
+			rows = m.filteredActions()
+			if len(rows) < 2 || rows[0].id != string(commandSplitDown) || rows[0].key != "Ctrl+Shift+\\" {
+				t.Fatalf("%q did not prioritize the alias over the recent command: %+v", m.input.Value(), rows)
+			}
+		}
+		if len(rows) != 2 || rows[1].id != string(commandSplitRight) {
+			t.Fatalf("%ssplit lost or duplicated a command: %+v", prefix, rows)
+		}
+	}
+	for _, path := range []string{"src/main.go", "./:sp"} {
+		m.openQuickFiles()
+		m.Update(tea.PasteMsg{Content: path})
+		if rows := m.filteredActions(); m.commandPicker() || len(rows) != 1 || rows[0].id != strings.TrimPrefix(path, "./") {
+			t.Fatalf("file path %q was treated as a command", path)
+		}
+	}
+}
+
+func TestCommandAliasesAcrossPrefixes(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.SetDisplayLanguage("zh-CN")
+	run := func(input string) {
+		t.Helper()
+		m.openQuickFiles()
+		m.Update(tea.PasteMsg{Content: input})
+		drain(t, m, press(m, "enter"))
+	}
+	run("/only")
+	if m.modal != "quick" || m.notice != m.tr("Only one editor group") || m.lastCommand != "" {
+		t.Fatal("alias bypassed a disabled command")
+	}
+	run(">vs")
+	if m.grid == nil || m.grid.down || m.lastCommand != string(commandSplitRight) {
+		t.Fatal("split alias did not execute and remember the workbench command")
+	}
+	m.document().Insert("unsaved")
+	run("/q")
+	if m.grid != nil || !m.document().Dirty() || m.modal != "" {
+		t.Fatal("closing a shared view lost the unsaved buffer")
+	}
+	run(">q")
+	if m.document() == nil || !strings.Contains(m.notice, ":q!") || m.modal != "" {
+		t.Fatal("q failed to protect the last dirty view")
+	}
+	run("/q!")
+	if m.document() != nil || m.modal != "" || m.lastCommand != string(commandSplitRight) {
+		t.Fatal("q! did not discard the current view or replaced the last palette command")
+	}
+}
+
+func TestCommandPaletteRanksVisibleNamesAndExactIDs(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.lastCommand = string(commandSaveAndClose)
+	for _, tc := range []struct{ language, query, first string }{
+		{"en", ">file", string(commandNewFile)},
+		{"en", ":view", string(commandChanges)},
+		{"en", "/save", string(commandSave)},
+		{"en", ">editor: save", string(commandSave)},
+		{"zh-CN", ":保存", string(commandSave)},
+		{"zh-CN", "/file.save", string(commandSave)},
+		{"zh-CN", ">editor.splitDown", string(commandSplitDown)},
+	} {
+		m.SetDisplayLanguage(tc.language)
+		m.openQuickPicker(tc.query)
+		if rows := m.filteredActions(); len(rows) == 0 || rows[0].id != tc.first {
+			t.Errorf("%s %s: want %s first, got %+v", tc.language, tc.query, tc.first, rows)
+		}
+		press(m, "esc")
+	}
+}
+
+func TestCloseAliasesNameTheirTarget(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	for _, tc := range []struct{ lang, close, discard, quit string }{
+		{"en", "Editor: Close", "Editor: Close Without Saving", "Workbench: Quit VL"},
+		{"zh-CN", "编辑器：关闭", "编辑器：关闭（不保存）", "工作台：退出 VL"},
+	} {
+		m.SetDisplayLanguage(tc.lang)
+		check := func(query, want string) {
+			t.Helper()
+			m.openQuickPicker(query)
+			if rows := m.filteredActions(); len(rows) == 0 || rows[0].label != want {
+				t.Fatalf("%q: want %q first, got %+v", query, want, rows)
+			}
+			press(m, "esc")
+		}
+		check(">q", tc.quit)
+		check("/q!", tc.quit)
+		m.openFile("file0.go")
+		check(">editor.close", tc.close)
+		check(":q", tc.close)
+		check("/q!", tc.discard)
+		check(">workbench.quit", tc.quit)
+		m.closeTab()
 	}
 }

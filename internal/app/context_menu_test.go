@@ -211,7 +211,7 @@ func TestSelectAllSharesEditorCommandAcrossEntries(t *testing.T) {
 				chooseContextAction(t, m, "Select All")
 			case "palette":
 				press(m, "ctrl+p")
-				press(m, "edit.selectAll")
+				press(m, "text.selectAll")
 				press(m, "enter")
 			}
 			d := m.document()

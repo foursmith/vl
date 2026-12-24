@@ -195,7 +195,7 @@ func TestFilesAndDiffsSharePreviewAndKeepMechanism(t *testing.T) {
 		t.Fatal("double click on diff tab did not keep it")
 	}
 	for _, a := range m.actions() {
-		if a.id == "file.keepOpen" && a.disabled != "" {
+		if a.id == "editor.keepTabOpen" && a.disabled != "" {
 			t.Fatal("keep preview command is disabled for diff")
 		}
 	}

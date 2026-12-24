@@ -29,7 +29,7 @@ Press `Ctrl+3` and select a changed file, then press `F2` to focus its diff. Use
 
 ### Trace a file’s history
 
-Select or open the file and run **Show File History** from `Ctrl+P`. Move through the timeline to preview changes to that file, or press `Ctrl+4` to see commits for the whole repository.
+Select or open the file and run **Git: Show File History** from `Ctrl+P`. Move through the timeline to preview changes to that file, or press `Ctrl+4` to see commits for the whole repository.
 
 ### Review a pull request
 

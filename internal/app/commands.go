@@ -68,6 +68,7 @@ func (m *Model) actions() []action {
 	}
 	historyPath := m.fileHistoryPath()
 	fileHistory := m.fileHistoryAction(historyPath)
+	fileHistory.label = m.tr("Git: %s", fileHistory.label)
 	if historyPath == "" {
 		fileHistory.disabled = m.tr("Select a file in the workspace")
 	} else if m.gitUnavailable {
@@ -78,46 +79,49 @@ func (m *Model) actions() []action {
 		renameReason = m.tr("Select a file or folder in Explorer")
 	}
 	actions := []action{
-		m.commandAction(commandRecent, "File: Open Recent Workspace", "", ""),
+		m.commandAction(commandRecent, "Workbench: Open Recent Workspace…", "", ""),
+		{"editor.keepTabOpen", m.tr("Editor: Keep Tab Open"), "", tabReason, m.keepTab},
+		m.commandAction(commandCloseAll, "Editor: Close All Tabs", "", ""),
+
+		m.commandAction(commandNewFile, "File: New File…", "", ""),
+		{"file.newFolder", m.tr("File: New Folder…"), "", "", func() tea.Cmd { return m.newEntry(true) }},
+		m.commandAction(commandRenameEntry, "File: Rename…", renameReason, ""),
+		m.commandAction(commandSearch, "Search: Find in Files", "", ""),
+		{"search.replaceInFiles", m.tr("Search: Replace in Files"), "", "", m.openReplace},
 
 		m.commandAction(commandExplorer, "View: Show Explorer", "", ""),
-		m.commandAction(commandNewFile, "Explorer: New File", "", ""),
-		{"explorer.newFolder", m.tr("Explorer: New Folder"), "", "", func() tea.Cmd { return m.newEntry(true) }},
-		m.commandAction(commandRenameEntry, "Explorer: Rename", renameReason, ""),
-		{"search.replace", m.tr("Search: Replace in Files"), "", "", m.openReplace},
-		m.commandAction(commandSearch, "Search: Find in Files", "", ""),
-		m.commandAction(commandChanges, "View: Changes", "", ""),
-		m.commandAction(commandHistory, "View: Commit History", "", ""),
-		fileHistory,
-		m.commandAction(commandPullRequests, "View: Pull Requests", "", ""),
-		m.commandAction(commandDiffLayout, "Diff Editor: Toggle Inline View", "", ""),
+		m.commandAction(commandChanges, "View: Show Changes", "", ""),
+		m.commandAction(commandHistory, "View: Show Commit History", "", ""),
+		m.commandAction(commandPullRequests, "View: Show Pull Requests", "", ""),
+		m.commandAction(commandDiffLayout, "View: Toggle Inline Diff", "", ""),
+
 		m.commandAction(commandSidebar, "Appearance: Toggle Sidebar Visibility", "", ""),
-		{"view.sidebarPosition", m.tr("Appearance: Toggle Sidebar Position"), "", "", func() tea.Cmd {
+		{"appearance.toggleSidebarPosition", m.tr("Appearance: Toggle Sidebar Position"), "", "", func() tea.Cmd {
 			m.SetSidebarLayout(m.sidebarWidth, !m.sidebarRight)
 			return m.savePreferences()
 		}},
-		{"view.sidebarResetWidth", m.tr("Appearance: Reset Sidebar Width"), "", "", func() tea.Cmd {
+		{"appearance.resetSidebarWidth", m.tr("Appearance: Reset Sidebar Width"), "", "", func() tea.Cmd {
 			m.SetSidebarLayout(0, m.sidebarRight)
 			return m.savePreferences()
 		}},
+
+		fileHistory,
 		{"git.stageAll", m.tr("Git: Stage All Changes") + stageSuffix, stageAllKey, m.repositoryStageReason(stageTarget, false), func() tea.Cmd { return m.stageRepository(stageTarget, false) }},
 		{"git.unstageAll", m.tr("Git: Unstage All Changes") + stageSuffix, unstageAllKey, m.repositoryStageReason(stageTarget, true), func() tea.Cmd { return m.stageRepository(stageTarget, true) }},
-		{"git.commit", m.tr("Git: Commit Staged") + suffix, commitKey, m.commitDisabled(target), func() tea.Cmd { return m.commitInRepository(target) }},
+		{"git.commit", m.tr("Git: Commit Staged Changes…") + suffix, commitKey, m.commitDisabled(target), func() tea.Cmd { return m.commitInRepository(target) }},
 		{"git.fetch", m.tr("Git: Fetch"), fetchKey, "", func() tea.Cmd { return m.fetch(remoteTarget) }},
-		{"git.pull", m.tr("Git: Pull (Fast Forward Only)"), pullKey, "", func() tea.Cmd { return m.pull(remoteTarget) }},
+		{"git.pull", m.tr("Git: Pull (Fast-Forward Only)"), pullKey, "", func() tea.Cmd { return m.pull(remoteTarget) }},
 		{"git.push", m.tr("Git: Push"), pushKey, "", func() tea.Cmd { return m.push(remoteTarget) }},
-		{"git.branch", m.tr("Git: Create Branch…"), "", "", func() tea.Cmd {
+		{"git.createBranch", m.tr("Git: Create Branch…"), "", "", func() tea.Cmd {
 			return m.promptCreateBranch(branchTarget, gitservice.Ref{})
 		}},
-		{"git.checkout", m.tr("Git: Checkout to…"), "", "", func() tea.Cmd { return m.openBranchPicker(branchTarget, "") }},
+		{"git.checkout", m.tr("Git: Check Out Branch or Tag…"), "", "", func() tea.Cmd { return m.openBranchPicker(branchTarget, "") }},
 		{"git.sync", m.tr("Git: Sync"), "", "", sync},
-		{"git.publish", m.tr("Git: Publish Branch"), "", "", publish},
-		{"github.open", m.tr("GitHub: Open Repository"), "", githubReason, openGitHub},
-		{"git.stash", m.tr("Git: Stash (Include Untracked)"), stashKey, "", func() tea.Cmd { return m.stash(target) }},
-		{"git.stashList", m.tr("Git: Manage Stashes…") + suffix, "", "", func() tea.Cmd { return m.openStashes(target) }},
-		{"git.stashModes", m.tr("Git: New Stash…") + suffix, "", "", func() tea.Cmd { return m.openStashModes(target) }},
-		{"file.keepOpen", m.tr("View: Keep Editor"), "", tabReason, m.keepTab},
-		m.commandAction(commandCloseAll, "View: Close All Editors", "", ""),
+		{"git.publishBranch", m.tr("Git: Publish Branch"), "", "", publish},
+		{"git.openOnGitHub", m.tr("Git: Open Repository on GitHub"), "", githubReason, openGitHub},
+		{"git.stash", m.tr("Git: Stash Changes (Include Untracked)…"), stashKey, "", func() tea.Cmd { return m.stash(target) }},
+		{"git.manageStashes", m.tr("Git: Manage Stashes…") + suffix, "", "", func() tea.Cmd { return m.openStashes(target) }},
+		{"git.stashWithOptions", m.tr("Git: Stash with Options…") + suffix, "", "", func() tea.Cmd { return m.openStashModes(target) }},
 	}
 	if m.snapshot.NoRepository && target == "" {
 		reason := m.tr("This folder is not a Git repository")
@@ -127,7 +131,7 @@ func (m *Model) actions() []action {
 			reason = m.tr("Loading repository…")
 		}
 		for i := range actions {
-			if strings.HasPrefix(actions[i].id, "git.") || actions[i].id == "github.open" {
+			if strings.HasPrefix(actions[i].id, "git.") {
 				actions[i].disabled = reason
 			}
 		}
@@ -156,7 +160,7 @@ func (m *Model) initializeRepository() tea.Cmd {
 }
 
 func (m *Model) LastCommand() string      { return m.lastCommand }
-func (m *Model) SetLastCommand(id string) { m.lastCommand = id }
+func (m *Model) SetLastCommand(id string) { m.lastCommand = canonicalCommandID(id) }
 
 func (m *Model) commandActions() []action {
 	actions := m.actions()
@@ -199,17 +203,53 @@ func (m *Model) filteredActions() []action {
 	return cache.rows
 }
 
+func (m *Model) filterCommands(query string) []action {
+	if query == "" {
+		return m.palette
+	}
+	if strings.ContainsRune("+-0123456789", rune(query[0])) {
+		return []action{m.quickLineAction(query)}
+	}
+
+	// Preserve the palette order within each rank.
+	query = m.paletteQuery(query)
+	var exact, completions, prefixes, labels, ids []action
+	for _, a := range m.palette {
+		aliases := m.aliasesForCommand(commandID(a.id))
+		label, id := strings.ToLower(a.label), strings.ToLower(a.id)
+		name := label
+		if i := strings.IndexAny(label, ":："); i >= 0 {
+			name = strings.TrimLeft(label[i:], ":： ")
+		}
+		alias := slices.Contains(aliases, query)
+		switch {
+		case alias || query == id || query == label || query == name:
+			if alias && a.id == string(commandClose) {
+				a = m.vimQuitAction(a.label, query == "q!")
+			}
+			exact = append(exact, a)
+		case slices.ContainsFunc(aliases, func(alias string) bool { return strings.HasPrefix(alias, query) }):
+			completions = append(completions, a)
+		case strings.HasPrefix(label, query) || strings.HasPrefix(name, query):
+			prefixes = append(prefixes, a)
+		case strings.Contains(label, query):
+			labels = append(labels, a)
+		case strings.Contains(id, query):
+			ids = append(ids, a)
+		}
+	}
+	return slices.Concat(exact, completions, prefixes, labels, ids)
+}
+
 func (m *Model) filterActions() []action {
 	if m.modal == "githubPublish" {
 		return m.githubPublishActions()
 	}
 	query := m.input.Value()
 	if m.commandPicker() {
-		query = strings.TrimSpace(strings.TrimPrefix(query, ">"))
-	} else if m.modal == "quick" {
-		if command := m.quickVimCommand(query); command.run != nil {
-			return []action{command}
-		}
+		return m.filterCommands(strings.TrimSpace(query[1:]))
+	}
+	if m.modal == "quick" {
 		query = strings.TrimPrefix(query, "./")
 		if strings.HasSuffix(query, "/") {
 			var rows []action
@@ -331,11 +371,13 @@ func (m *Model) updateModal(msg tea.KeyPressMsg) tea.Cmd {
 		return restore
 	}
 	if m.isPicker() {
-		if m.modal == "quick" && !m.commandPicker() && m.matchWorkbenchCommand(k, commandSplitRight) {
-			if file, ok := m.pickerChoice(); ok && file.run == nil && file.id != "" {
+		if m.modal == "quick" && m.matchWorkbenchCommand(k, commandSplitRight) {
+			if file, ok := m.pickerChoice(); ok && file.run == nil {
 				return m.openQuickFile(file.id, true)
 			}
-			return nil
+			if !m.commandPicker() {
+				return nil
+			}
 		}
 		if m.hasPickerIgnoreToggle() && key.Matches(msg, pickerKeys.ToggleIgnore) {
 			return m.togglePickerIgnore()

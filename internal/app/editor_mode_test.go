@@ -269,7 +269,7 @@ func TestEditorModeIsolatedAndFullWidth(t *testing.T) {
 		}
 	}
 	for _, a := range m.actions() {
-		if strings.HasPrefix(a.id, "git.") || a.id == "workspace.openRecent" || (strings.HasPrefix(a.id, "sidebar.") || strings.HasPrefix(a.id, "view.sidebar")) {
+		if strings.HasPrefix(a.id, "git.") || a.id == string(commandRecent) || strings.Contains(a.id, "Sidebar") {
 			t.Fatalf("workspace action exposed: %s", a.id)
 		}
 	}
@@ -305,7 +305,7 @@ func TestEditorModeStatusHintsAdvertiseQuitAndCommands(t *testing.T) {
 		t.Fatalf("clean editor hint = %q", got)
 	}
 
-	m.workbenchKeymap = testKeybindings(t, []byte(`[{"command": "app.quit", "keys": "F8"}]`))
+	m.workbenchKeymap = testKeybindings(t, []byte(`[{"command": "workbench.quit", "keys": "F8"}]`))
 	m.document().Insert("edited ")
 	if got := statusPart(t, m, "notice").text; got != "F8 Quit · Ctrl+P Show All Commands" {
 		t.Fatalf("modified editor hint = %q", got)
@@ -416,7 +416,7 @@ func TestEditorInsideRepositoryNeedsNoGitState(t *testing.T) {
 		if a.id == string(commandPreviousTab) || a.id == string(commandNextTab) {
 			continue
 		}
-		if strings.HasPrefix(a.id, "git.") || strings.HasPrefix(a.id, "github.") || strings.HasPrefix(a.id, "view.") || a.id == "file.keepOpen" {
+		if strings.HasPrefix(a.id, "git.") || strings.HasPrefix(a.id, "file.") || strings.HasPrefix(a.id, "view.") || a.id == "editor.keepTabOpen" {
 			t.Fatalf("non-editor command exposed: %s", a.id)
 		}
 		if a.id == string(commandRefresh) {

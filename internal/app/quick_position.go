@@ -1,7 +1,6 @@
 package app
 
 import (
-	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,7 +10,21 @@ import (
 // All results for one query share the same destination within the file.
 type quickPosition struct {
 	line, column int
-	current      bool
+}
+
+func (m *Model) quickLineAction(value string) action {
+	if m.editorDocument() == nil {
+		return action{label: m.tr("Editor: Go to Line"), disabled: m.tr("Open a text file first")}
+	}
+	line, column, err := editor.ParsePosition(value)
+	if err != nil {
+		return action{label: m.tr("Editor: Go to Line"), disabled: m.tr(err.Error())}
+	}
+	m.pickerFilter.position = quickPosition{line, column}
+	if strings.Contains(value, ":") {
+		return action{label: m.tr("Editor: Go to Line %d, Column %d", line, column)}
+	}
+	return action{label: m.tr("Editor: Go to Line %d", line)}
 }
 
 // An exact filename wins over the suffix syntax, including names containing ':'.
@@ -38,24 +51,16 @@ func (m *Model) quickPositionActions(value string) ([]action, bool) {
 		return nil, false
 	}
 	query, position := strings.TrimSpace(value[:colon]), value[colon+1:]
+	if query == "" {
+		return nil, false
+	}
 	line, column, err := editor.ParsePosition(position)
-	m.pickerFilter.position = quickPosition{line, column, query == ""}
+	m.pickerFilter.position = quickPosition{line, column}
 	key, reason := "", ""
 	if err != nil {
 		reason = m.tr(err.Error())
 	} else {
 		key = m.tr("Ln %d, Col %d", line, column)
-	}
-	if query == "" {
-		d := m.editorDocument()
-		if d == nil {
-			return []action{{label: m.tr("Current file"), disabled: m.tr("Open a text file first, then enter :line[:column]")}}, true
-		}
-		path, err := filepath.Rel(m.repo.WorkspaceRoot(), d.Path)
-		if err != nil {
-			path = d.Path
-		}
-		return []action{{id: path, label: path, key: key, disabled: reason}}, true
 	}
 	matches := m.matchQuickFiles(query)
 	rows := make([]action, len(matches))
@@ -65,20 +70,23 @@ func (m *Model) quickPositionActions(value string) ([]action, bool) {
 	return rows, true
 }
 
+// A line-only result has no file ID and targets the active document.
 func (m *Model) openQuickFile(id string, side bool) tea.Cmd {
 	pos := m.pickerFilter.position
-	path := m.quickFilePath(id)
-	if pos.current && side {
+	var path string
+	if id != "" {
+		path = m.quickFilePath(id)
+	} else if side {
 		if !m.editing() {
 			return nil
 		}
 		path = m.document().Path
-	}
-	m.dismissDialog()
-	if pos.current && !side {
+	} else {
+		m.dismissDialog()
 		m.SetEditorPosition(pos.line, pos.column)
 		return nil
 	}
+	m.dismissDialog()
 	if side {
 		if !m.openSideDocument(path) {
 			return nil

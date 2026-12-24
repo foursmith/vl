@@ -50,41 +50,51 @@ func (m *Model) editorActions() []action {
 	if splitReason == "" && !m.canSplit(m.activeTab) {
 		splitReason = m.tr("Open a file or text diff first")
 	}
-	rightLabel, rightReason := "View: Split Editor Right", splitReason
+	right := m.commandAction(commandSplitRight, "Editor: Split Right", splitReason, "")
 	if m.explorerTreeFocused() {
-		rightLabel, rightReason = "Explorer: Open to the Side", ""
+		// Same shortcut and handler, but describe the file being opened.
+		right.id, right.label, right.disabled = string(commandOpenRight), m.tr("File: Open to the Right"), ""
 		if entry := m.current(); entry == nil || entry.file == "" {
-			rightReason = m.tr("Select a file in the workspace")
+			right.disabled = m.tr("Select a file in the workspace")
 		}
 	}
 	actions := []action{
+		{"appearance.selectColorTheme", m.tr("Appearance: Select Color Theme…"), "", "", m.openThemePicker},
+		{"appearance.selectMinimapStyle", m.tr("Appearance: Select Minimap Style…"), "", "", m.openMinimapPicker},
+		{"appearance.selectStatusBarStyle", m.tr("Appearance: Select Status Bar Style…"), "", "", m.openStatusBarStylePicker},
+
 		m.commandAction(commandOpenConfig, "Preferences: Open Configuration File", "", ""),
 		m.commandAction(commandOpenKeybindings, "Preferences: Open Keyboard Shortcuts File", "", ""),
-		{"theme.select", m.tr("Appearance: Color Theme"), "", "", m.openThemePicker},
-		{"minimap.select", m.tr("Appearance: Minimap"), "", "", m.openMinimapPicker},
-		{"statusBar.style", m.tr("Appearance: Status Bar Style"), "", "", m.openStatusBarStylePicker},
-		{"editor.toggleVim", m.tr("Preferences: Toggle Vim Mode"), "", "", func() tea.Cmd {
+		{"preferences.selectDisplayLanguage", m.tr("Preferences: Select Display Language…"), "", "", m.openLanguagePicker},
+		{"preferences.toggleVimMode", m.tr("Preferences: Toggle Vim Mode"), "", "", func() tea.Cmd {
 			m.setVimDisabled(!m.vimDisabled)
 			return m.savePreferences()
 		}},
-		{"language.select", m.tr("Preferences: Configure Display Language"), "", "", m.openLanguagePicker},
-		{"file.syntax", m.tr("Change Syntax Highlighting"), "", syntaxReason, m.openFileSyntaxPicker},
+
+		{"editor.changeSyntaxHighlighting", m.tr("Editor: Change Syntax Highlighting…"), "", syntaxReason, m.openFileSyntaxPicker},
 		m.commandAction(commandToggleWordWrap, "Editor: Toggle Word Wrap", wrapReason, ""),
-		m.commandAction(commandSave, "File: Save", docReason, ""),
-		m.commandAction(commandClose, "View: Close Editor", tabReason, ""),
-		m.commandAction(commandCloseOthers, "View: Close Other Editors", tabReason, ""),
-		m.commandAction(commandPreviousTab, "View: Previous Editor", "", ""),
-		m.commandAction(commandNextTab, "View: Next Editor", "", ""),
-		m.commandAction(commandSplitRight, rightLabel, rightReason, ""),
-		m.commandAction(commandSplitDown, "View: Split Editor Down", splitReason, ""),
-		m.commandAction(commandNextGroup, "View: Focus Next Editor Group", groupReason, ""),
-		m.commandAction(commandPreviousGroup, "View: Focus Previous Editor Group", groupReason, ""),
-		m.commandAction(commandJoinGroups, "View: Join All Editor Groups", groupReason, ""),
-		{"edit.replace", m.tr("Find: Replace Current View"), "", docReason, m.openFileReplace},
-		m.commandAction(commandFind, "Find: Search Current View", "", ""),
-		m.commandAction(commandRefresh, "Refresh", "", ""),
-		m.commandAction(commandReload, "Reload VL", "", ""),
-		m.commandAction(commandQuit, "Quit", "", ""),
+		m.commandAction(commandSave, "Editor: Save", docReason, ""),
+		m.commandAction(commandSaveAndClose, "Editor: Save and Close", docReason, ""),
+		m.commandAction(commandClose, "Editor: Close", tabReason, ""),
+		m.commandAction(commandCloseOthers, "Editor: Close Other Tabs", tabReason, ""),
+		m.commandAction(commandPreviousTab, "Editor: Previous Tab", "", ""),
+		m.commandAction(commandNextTab, "Editor: Next Tab", "", ""),
+		right,
+		m.commandAction(commandSplitDown, "Editor: Split Down", splitReason, ""),
+		m.commandAction(commandNextGroup, "Editor: Focus Next Group", groupReason, ""),
+		m.commandAction(commandPreviousGroup, "Editor: Focus Previous Group", groupReason, ""),
+		m.commandAction(commandJoinGroups, "Editor: Join All Groups", groupReason, ""),
+
+		m.commandAction(commandFind, "Search: Find in Editor", "", ""),
+		{"search.replaceInEditor", m.tr("Search: Replace in Editor"), "", docReason, m.openFileReplace},
+
+		m.commandAction(commandRefresh, "Workbench: Refresh", "", ""),
+		m.commandAction(commandReload, "Workbench: Reload VL", "", ""),
+		m.commandAction(commandQuit, "Workbench: Quit VL", "", ""),
 	}
-	return append(actions, m.textEditorActions()...)
+	textActions := m.textEditorActions()
+	for i := range textActions {
+		textActions[i].label = m.tr("Text: %s", textActions[i].label)
+	}
+	return append(actions, textActions...)
 }

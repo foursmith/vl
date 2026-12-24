@@ -58,7 +58,7 @@ func TestLightThemePickerAndDiffSurfaces(t *testing.T) {
 	m.openPalette()
 	m.input.SetValue(">Color Theme")
 	rows := m.filteredActions()
-	if len(rows) != 1 || rows[0].id != "theme.select" {
+	if len(rows) != 1 || rows[0].id != "appearance.selectColorTheme" {
 		t.Fatal("theme command is not discoverable")
 	}
 	base := make([]string, m.height)
@@ -270,11 +270,11 @@ func TestColorThemeHasOneCommandAndSeparatePicker(t *testing.T) {
 	m.openPalette()
 	m.input.SetValue(">Color Theme")
 	rows := m.filteredActions()
-	if len(rows) != 1 || rows[0].id != "theme.select" {
+	if len(rows) != 1 || rows[0].id != "appearance.selectColorTheme" {
 		t.Fatalf("theme entries leaked into commands: %+v", rows)
 	}
 	m.selectPickerChoice()
-	if m.modal != "themes" || m.input.Value() != "" || m.lastCommand != "theme.select" {
+	if m.modal != "themes" || m.input.Value() != "" || m.lastCommand != "appearance.selectColorTheme" {
 		t.Fatal("theme command did not open its own searchable picker")
 	}
 	rows = m.filteredActions()
@@ -300,7 +300,7 @@ func TestColorThemeHasOneCommandAndSeparatePicker(t *testing.T) {
 	m.input.SetValue("Light Modern")
 	m.syncPicker()
 	drain(t, m, m.selectPickerChoice())
-	if m.modal != "" || !m.colorTheme.IsLight() || m.colorTheme.ID != "light_modern" || m.lastCommand != "theme.select" {
+	if m.modal != "" || !m.colorTheme.IsLight() || m.colorTheme.ID != "light_modern" || m.lastCommand != "appearance.selectColorTheme" {
 		t.Fatal("confirmed theme was not applied independently of command history")
 	}
 }

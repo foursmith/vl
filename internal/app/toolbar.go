@@ -154,7 +154,7 @@ func (m *Model) clickContentToolbar(x int) tea.Cmd {
 	if dir == "." {
 		return m.openQuickFiles()
 	}
-	if strings.HasPrefix(dir, ">") {
+	if isCommandQuery(dir) {
 		dir = "./" + dir
 	}
 	return m.openQuickPicker(dir + "/")

@@ -87,11 +87,11 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 				m.document().Text == "[\n]\n" && !m.sidebar && !m.tabs[m.activeTab].preview
 		}},
 		{commandSearch, false, []tea.KeyPressMsg{ctrlShift('f'), ctrlShift('F')}, sidebarSection(search)},
-		{sidebarTabCommands[0], false, []tea.KeyPressMsg{ctrl('1')}, sidebarSection(explorer)},
-		{sidebarTabCommands[1], false, []tea.KeyPressMsg{ctrl('2')}, sidebarSection(search)},
-		{sidebarTabCommands[2], false, []tea.KeyPressMsg{ctrl('3')}, sidebarSection(changes)},
-		{sidebarTabCommands[3], false, []tea.KeyPressMsg{ctrl('4')}, sidebarSection(history)},
-		{sidebarTabCommands[4], false, []tea.KeyPressMsg{ctrl('5')}, sidebarSection(pullRequests)},
+		{commandExplorer, false, []tea.KeyPressMsg{ctrl('1')}, sidebarSection(explorer)},
+		{commandShowSearch, false, []tea.KeyPressMsg{ctrl('2')}, sidebarSection(search)},
+		{commandChanges, false, []tea.KeyPressMsg{ctrl('3')}, sidebarSection(changes)},
+		{commandHistory, false, []tea.KeyPressMsg{ctrl('4')}, sidebarSection(history)},
+		{commandPullRequests, false, []tea.KeyPressMsg{ctrl('5')}, sidebarSection(pullRequests)},
 		{commandSidebar, false, []tea.KeyPressMsg{keypress(tea.KeyF12)}, func(m *Model, _ tea.Cmd) bool {
 			if m.sidebarVisible {
 				return false
@@ -480,9 +480,9 @@ func TestWorkbenchKeymapOverridesShareDispatchAndHints(t *testing.T) {
 	m.openFile("file1.go")
 	active := m.document()
 	m.workbenchKeymap = testKeybindings(t, []byte(`[
-		{"command": "edit.copy", "keys": "F8"},
+		{"command": "text.copy", "keys": "F8"},
 		{"command": "editor.closeOtherTabs", "keys": "F8"},
-		{"command": "edit.findInFile", "keys": []},
+		{"command": "search.findInEditor", "keys": []},
 		{"command": "editor.closeAllTabs", "keys": "F9"}
 	]`))
 
@@ -718,10 +718,10 @@ func TestConfiguredSidebarTabShortcuts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(`[
-		{"command": "sidebar.showExplorer", "keys": "Alt+1"},
-		{"command": "sidebar.showSearch", "keys": ["F8", "Alt+2"]},
-		{"command": "sidebar.showChanges", "keys": []},
-		{"command": "sidebar.showPullRequests", "keys": "Shift+Ctrl+P"},
+		{"command": "view.showExplorer", "keys": "Alt+1"},
+		{"command": "view.showSearch", "keys": ["F8", "Alt+2"]},
+		{"command": "view.showChanges", "keys": []},
+		{"command": "view.showPullRequests", "keys": "Shift+Ctrl+P"},
 	]`), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -767,6 +767,14 @@ func TestConfiguredSidebarTabShortcuts(t *testing.T) {
 }
 
 func TestKeybindingsExampleMatchesDefaults(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.sidebar, m.section = true, explorer
+	actions := m.actions()
+	m.openFile("file0.go")
+	m.snapshot.NoRepository = true
+	actions = append(actions, m.actions()...)
+
 	var example string
 	for _, name := range []string{"KEYBINDINGS.md", "zh.CN/KEYBINDINGS.md"} {
 		doc, err := os.ReadFile(filepath.Join("..", "..", "docs", filepath.FromSlash(name)))
@@ -774,12 +782,17 @@ func TestKeybindingsExampleMatchesDefaults(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, rest, start := strings.Cut(string(doc), "```json\n")
-		data, _, end := strings.Cut(rest, "\n```")
+		data, otherIDs, end := strings.Cut(rest, "\n```")
 		if !start || !end || data == "" {
 			t.Fatalf("%s is missing the JSON example", name)
 		}
 		if example != "" && data != example {
 			t.Fatalf("%s has a different JSON example", name)
+		}
+		for _, a := range actions {
+			if !strings.Contains(data, `"`+a.id+`"`) && !strings.Contains(otherIDs, "`"+a.id+"`") {
+				t.Errorf("%s: missing command ID %q", name, a.id)
+			}
 		}
 		example = data
 	}
@@ -820,10 +833,10 @@ func TestInvalidConfiguredKeybindingsKeepValidOverrides(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "keybindings.json")
 	if err := os.WriteFile(path, []byte(`[
 		{"command": "sidebar.showUnknown", "keys": "F8"},
-		{"command": "sidebar.showExplorer", "keys": "Alt+"},
-		{"command": "sidebar.showSearch", "keys": "F8"},
-		{"command": "sidebar.showSearch", "keys": "F9"},
-		{"command": "sidebar.showChanges", "keys": "F10", "when": "sidebarFocus"}
+		{"command": "view.showExplorer", "keys": "Alt+"},
+		{"command": "view.showSearch", "keys": "F8"},
+		{"command": "view.showSearch", "keys": "F9"},
+		{"command": "view.showChanges", "keys": "F10", "when": "sidebarFocus"}
 	]`), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -832,9 +845,9 @@ func TestInvalidConfiguredKeybindingsKeepValidOverrides(t *testing.T) {
 		t.Fatalf("expected invalid entries to be reported, got %v", err)
 	}
 	m.workbenchKeymap = keymap
-	if m.resolveWorkbenchShortcut("ctrl+1").command != sidebarTabCommands[0] ||
-		m.resolveWorkbenchShortcut("f8").command != sidebarTabCommands[1] ||
-		m.resolveWorkbenchShortcut("ctrl+3").command != sidebarTabCommands[2] ||
+	if m.resolveWorkbenchShortcut("ctrl+1").command != commandExplorer ||
+		m.resolveWorkbenchShortcut("f8").command != commandShowSearch ||
+		m.resolveWorkbenchShortcut("ctrl+3").command != commandChanges ||
 		m.resolveWorkbenchShortcut("f9").command != "" ||
 		m.resolveWorkbenchShortcut("f10").command != "" {
 		t.Fatal("invalid entries interfered with defaults or valid overrides")

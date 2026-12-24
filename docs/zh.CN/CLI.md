@@ -60,4 +60,4 @@ vl preview --skip 40 --lines 20 --line-numbers cmd/vl/main.go
 | `--color MODE` | 可选 `auto`（默认）、`always` 或 `never`。通过管道传递输出时可用 `always` 保留 ANSI 颜色。 |
 | `--theme ID` | 彩色输出使用的语法主题，默认跟随当前亮暗配色对应的已保存主题。 |
 
-要指定文件的高亮语言，可以点击编辑器状态栏中的语言名称，或运行「更改语法高亮」。VL 会按文件保存这项设置，`vl preview` 也会使用它。
+要指定文件的高亮语言，可以点击编辑器状态栏中的语言名称，或运行「编辑器：更改语法高亮…」。VL 会按文件保存这项设置，`vl preview` 也会使用它。

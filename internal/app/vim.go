@@ -48,28 +48,13 @@ func (m *Model) setVimDisabled(disabled bool) {
 	}
 }
 
-func (m *Model) quickVimCommand(query string) action {
-	var label string
-	var run func() tea.Cmd
-	switch strings.TrimSpace(query) {
-	case ":w", ":w!":
-		label, run = "Save", m.save
-	case ":vs", ":vsplit":
-		label, run = "Split Right", func() tea.Cmd { return m.splitEditor(m.activeTab, false) }
-	case ":sp", ":split":
-		label, run = "Split Down", func() tea.Cmd { return m.splitEditor(m.activeTab, true) }
-	case ":only", ":on":
-		label, run = "Join All Editor Groups", func() tea.Cmd { m.joinGroups(); return nil }
-	case ":q":
-		label, run = "Close Editor", func() tea.Cmd { return m.vimQuit(false) }
-	case ":q!":
-		label, run = "Discard changes and close", func() tea.Cmd { return m.vimQuit(true) }
-	case ":wq", ":wq!":
-		label, run = "Save and close", func() tea.Cmd { return m.saveEditor(true) }
-	default:
-		return action{}
+// Vim's quit commands have their own unsaved-change rules. Keep them out of
+// the palette's last-command history, especially the destructive :q!.
+func (m *Model) vimQuitAction(label string, discard bool) action {
+	if discard {
+		label = m.tr("%s Without Saving", label)
 	}
-	return action{label: m.tr(label), run: run}
+	return action{label: label, run: func() tea.Cmd { return m.vimQuit(discard) }}
 }
 
 func (m *Model) vimQuit(discard bool) tea.Cmd {

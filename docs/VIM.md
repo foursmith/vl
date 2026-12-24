@@ -1,6 +1,6 @@
 # Vim keys in VL
 
-Vim mode is enabled by default. Press `Ctrl+P` and choose **Preferences: Toggle Vim Mode** to switch immediately, or set `vim.enable` to `false` in `~/.config/vl/vl.config.json`. Set `vim.leader` to a key such as `","` or `"Alt+,"` to change the Leader key. The default is `"Space"`. Run **Reload VL** after editing the file.
+Vim mode is enabled by default. Press `Ctrl+P` and choose **Preferences: Toggle Vim Mode** to switch immediately, or set `vim.enable` to `false` in `~/.config/vl/vl.config.json`. Set `vim.leader` to a key such as `","` or `"Alt+,"` to change the Leader key. The default is `"Space"`. Run **Workbench: Reload VL** after editing the file.
 
 In Vim mode, text files open in Normal. Press `i` for Insert, `v` for Visual, and `Esc` or `Ctrl+[` to return to Normal. Read-only diffs share the same motions, selections, yanks, and jumps. See [Keyboard shortcuts](KEYBINDINGS.md) for workbench controls.
 
@@ -11,7 +11,7 @@ In Vim mode, text files open in Normal. Press `i` for Insert, `v` for Visual, an
 | `H` / `L` | First nonblank / end of the current line. Think `^` / `$`. | Top / bottom of the window |
 | `f`, `df`, `cf`, `yf` | Flash jump, or an operator up to a labeled target in the viewport | `f{char}` finds a character on the current line |
 | `U` | Redo. `u` still undoes. | Restore the last changed line. Redo is `Ctrl+R`. |
-| `:` | Enter a save or quit command, or jump to a line or column. Try `:42` or `:42:8`. | Enter an Ex command |
+| `:` | Open the command palette. Try `:theme`, `:sp`, or `:42:8`. | Enter an Ex command |
 | `/`, `n` | Open the Find widget and jump to the next match. | Enter a search pattern and repeat the search. `N` goes in the opposite direction. |
 | `Space` | Leader in an editor tab. Try `Space →` to switch to the next tab. | Move right in Normal mode |
 | `Ctrl+V` | Paste from the system clipboard in the text editor | Start Visual block in Normal mode |
@@ -192,20 +192,24 @@ folded lines. A search or line jump opens the fold when its target is inside.
 Editing clears the fold state. Reopening a file restores saved folds whose
 block boundaries still match.
 
-## Save and quit commands
+## Command aliases
 
-In Normal mode, press `:`, type the command, then press `Enter`.
+In Normal mode, press `:` to open the command palette. Search by name or ID, type an alias, or enter a line number such as `:42` or `:42:8`. An exact alias appears first. Press `Enter` to run the selected command.
+
+Inside the picker, `:`, `>`, and `/` are interchangeable. For example, `:q`, `>q`, and `/q` close the current view. In Normal mode, `/` still opens Find.
 
 | Command | Action |
 | --- | --- |
 | `:w` / `:w!` | Save the current file |
-| `:vs` / `:vsplit` | Split the current editor to the right |
+| `:vs` / `:vsplit` | Split the current editor to the right. In Explorer, open the selected file to the right. |
 | `:sp` / `:split` | Split the current editor below |
 | `:on` / `:only` | Join all editor groups and keep each distinct file open |
 | `:q` | Close the current view unless it is the last view of an unsaved file |
 | `:q!` | Close the current view and discard unsaved changes only if it is the last view |
 | `:wq` / `:wq!` | Save the current file and close its editor |
 
-Save commands with `!` still check for read-only files and changes on disk. To open a file named after one of these commands, prefix its name with `./`. In single-file mode, closing the last tab exits VL.
+When no tab is open, `:q` and `:q!` both quit VL. In single-file mode, closing the last tab exits VL.
+
+Save commands with `!` still check for read-only files and changes on disk. To search for a file whose name starts with a command prefix, put `./` before the name.
 
 Use Leader sequences to switch tabs, save, and close. See [Workbench shortcuts](KEYBINDINGS.md#use-the-leader-key).

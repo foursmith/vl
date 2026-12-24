@@ -27,7 +27,7 @@
 
 每组有自己的标签栏。点击标签栏右侧的分屏按钮向右拆分，按住 `Alt` 点击向下拆分。如果终端无法区分这两个分屏快捷键，可以在编辑器中按 `F7` 选择「向下拆分」。在资源管理器中，按住 `Alt` 点击文件可在右侧打开。
 
-拖动分隔线调整大小，窗口太小时只显示当前组。按 `Ctrl+P` 选择「视图：合并所有编辑器组」即可回到单组。
+拖动分隔线调整大小，窗口太小时只显示当前组。按 `Ctrl+P` 选择「编辑器：合并所有组」即可回到单组。
 
 同一文件的多个视图共享修改和撤销历史，光标和滚动位置各自独立。重新打开工作区时，VL 会恢复分屏布局、各组标签和上次聚焦的编辑器组。
 
@@ -59,9 +59,27 @@
 | 第一项 / 最后一项 | `Home` / `End`。侧栏和菜单也可用 `gg` / `G`。 |
 | 指定距离或位置 | 侧栏和菜单支持数字前缀。`3j` 下移三项，`5gg` 或 `5G` 跳到第五项。 |
 
-**转到文件**按文件名或路径筛选，不需要 Git。输入 `src/main.go:42:8` 打开文件并定位到第 42 行第 8 列，输入 `:42` 跳到当前文件的第 42 行。工作区中按 `F4` 切换是否显示被忽略的文件，输入 `>` 进入命令面板。
+**转到文件**按文件名或路径筛选，不需要 Git。输入 `src/main.go:42:8` 打开文件并定位到第 42 行第 8 列。工作区中按 `F4` 切换是否显示被忽略的文件。文件名以命令前缀开头时，在前面加 `./` 搜索。
 
 **路径补全**在正文输入 `./` 或 `../` 时出现。用方向键、`Ctrl+K` / `Ctrl+J` 或翻页键选候选，按 `Tab` 插入。
+
+## 命令面板
+
+按 `Ctrl+P` 打开命令面板，或在「转到文件」中输入 `:`、`>` 或 `/`。三个前缀后面都可以输入命令名、ID、[别名](VIM.md#命令别名)或行号。例如 `:sp`、`>sp` 和 `/sp` 都向下分屏。输入 `:42` 跳到当前文件的第 42 行，输入 `>42:8` 还可以指定第 8 列。删除前缀回到文件搜索。
+
+输入 `>编辑器：` 可以按分类筛选。命令 ID 在所有语言下通用，输入 `>editor.` 可列出编辑器命令，输入 `>editor.save` 可直接选中「保存」。名称以 `…` 结尾的命令会打开输入框或选择列表。
+
+| 分类 | 操作 |
+| --- | --- |
+| 编辑器 | 保存、关闭、切换标签页、拆分或合并组、切换语法高亮和自动换行 |
+| 文件 | 新建或重命名文件和文件夹、在右侧打开选中文件 |
+| 文本 | 复制、剪切、粘贴、选择、删除、撤销、重做、切换注释 |
+| 搜索 | 在编辑器或多个文件中查找和替换 |
+| 视图 | 切换侧栏视图和差异布局 |
+| 外观 | 选择主题、代码缩略图和状态栏样式，调整侧边栏 |
+| 首选项 | 打开配置和快捷键文件、选择显示语言、切换 Vim 模式 |
+| Git | 查看文件历史、暂存、提交、管理分支和储藏、同步、在 GitHub 打开仓库 |
+| 工作台 | 打开最近的工作区、刷新、重新加载或退出 VL |
 
 ## 查找和替换
 
@@ -95,9 +113,9 @@
 
 文件操作每次处理一个条目，选中文件夹时也处理子项。复制前先保存源文件。粘贴限当前工作区，保护已有目标，跳过 `.git`，拒绝符号链接和特殊文件。
 
-也可从文件或文件夹的菜单选择「重命名…」，或从命令面板执行「资源管理器：重命名」。已经打开的标签页会切换到新路径，未保存的更改留在编辑缓冲区。重命名会保护已有目标，并阻止会破坏 Git 子模块或关联工作树的移动。
+也可从文件或文件夹的菜单选择「重命名…」，或从命令面板执行「文件：重命名…」。已经打开的标签页会切换到新路径，未保存的更改留在编辑缓冲区。重命名会保护已有目标，并阻止会破坏 Git 子模块或关联工作树的移动。
 
-在大纲或时间线用 `j` / `k` 选择，`Enter` / `l` / `→` 跳到章节或保留历史 Diff，`h` / `←` 收起面板，`Esc` 回到文件树焦点。大纲和时间线交替展开。也可从文件菜单或命令面板打开「查看文件历史」。
+在大纲或时间线用 `j` / `k` 选择，`Enter` / `l` / `→` 跳到章节或保留历史 Diff，`h` / `←` 收起面板，`Esc` 回到文件树焦点。大纲和时间线交替展开。也可从文件菜单选择「查看文件历史」，或从命令面板执行「Git：查看文件历史」。
 
 ### 更改
 
@@ -145,7 +163,7 @@
 
 按 `Alt+Z` 或从命令面板运行**编辑器：切换自动换行**。开启后，在插入模式或关闭 Vim 时，`↑` / `↓` 按屏幕行移动。在 Vim 普通模式和可视模式下，用 `gj` / `gk` 按屏幕行移动。
 
-从命令面板运行「切换 Vim 模式」可启用或关闭 Vim。更多操作见 [Vim 指南](VIM.md)。
+从命令面板运行「首选项：切换 Vim 模式」可启用或关闭 Vim。更多操作见 [Vim 指南](VIM.md)。
 
 ### Markdown 编辑
 
@@ -170,63 +188,86 @@
 
 从命令面板执行「首选项：打开快捷键文件」，编辑 `~/.config/vl/keybindings.json`。可直接复制下面的 JSON，里面列出了所有可自定义的快捷键及其默认键位。
 
+启动或重新加载时，VL 会自动将 `file.save` 等旧命令 ID 更新为 `editor.save` 等新 ID，保留自定义按键、注释和排版。如果配置项无效或同一命令重复配置，VL 会提示并保留原文件。命令面板仍可搜索完整的旧 ID。
+
 ```json
 [
-  {"command": "app.quit", "keys": "Ctrl+Q"},
+  {"command": "appearance.toggleSidebarVisibility", "keys": "F12"},
   {"command": "diff.discardFile", "keys": "Shift+D"},
   {"command": "diff.discardSelectionOrHunk", "keys": "d"},
   {"command": "diff.nextHunk", "keys": "]"},
   {"command": "diff.previousHunk", "keys": "["},
   {"command": "diff.toggleContextLines", "keys": "Enter"},
-  {"command": "diff.toggleLayout", "keys": []},
   {"command": "diff.toggleStageFile", "keys": "Shift+S"},
   {"command": "diff.toggleStageSelectionOrHunk", "keys": "s"},
-  {"command": "edit.copy", "keys": "Ctrl+C"},
-  {"command": "edit.cut", "keys": "Ctrl+X"},
-  {"command": "edit.deleteToLineEnd", "keys": "Ctrl+Delete"},
-  {"command": "edit.deleteToLineStart", "keys": "Ctrl+Backspace"},
-  {"command": "edit.findInFile", "keys": "Ctrl+F"},
-  {"command": "edit.paste", "keys": "Ctrl+V"},
-  {"command": "edit.redo", "keys": "Ctrl+Shift+Z"},
-  {"command": "edit.selectAll", "keys": "Ctrl+A"},
-  {"command": "edit.toggleComment", "keys": "Ctrl+/"},
-  {"command": "edit.undo", "keys": "Ctrl+Z"},
+  {"command": "editor.close", "keys": "Ctrl+W"},
   {"command": "editor.closeAllTabs", "keys": []},
   {"command": "editor.closeOtherTabs", "keys": "Ctrl+Shift+W"},
-  {"command": "editor.closeTab", "keys": "Ctrl+W"},
   {"command": "editor.focusNextGroup", "keys": "F6"},
   {"command": "editor.focusPreviousGroup", "keys": "Shift+F6"},
-  {"command": "editor.joinGroups", "keys": []},
+  {"command": "editor.joinAllGroups", "keys": []},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "editor.save", "keys": "Ctrl+S"},
   {"command": "editor.splitDown", "keys": "Ctrl+Shift+\\"},
   {"command": "editor.splitRight", "keys": "Ctrl+\\"},
   {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
-  {"command": "explorer.newFile", "keys": "c"},
-  {"command": "explorer.rename", "keys": "i"},
-  {"command": "explorer.renameAtEnd", "keys": "a"},
-  {"command": "file.save", "keys": "Ctrl+S"},
+  {"command": "file.newFile", "keys": "c"},
+  {"command": "file.rename", "keys": "i"},
+  {"command": "file.renameAtEnd", "keys": "a"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},
-  {"command": "sidebar.refresh", "keys": ["r", "Shift+R"]},
-  {"command": "sidebar.showChanges", "keys": "Ctrl+3"},
-  {"command": "sidebar.showCommitHistory", "keys": "Ctrl+4"},
-  {"command": "sidebar.showExplorer", "keys": "Ctrl+1"},
-  {"command": "sidebar.showPullRequests", "keys": "Ctrl+5"},
-  {"command": "sidebar.showSearch", "keys": "Ctrl+2"},
-  {"command": "sidebar.toggleFocus", "keys": "F2"},
-  {"command": "sidebar.toggleVisibility", "keys": "F12"},
+  {"command": "search.findInEditor", "keys": "Ctrl+F"},
+  {"command": "search.findInFiles", "keys": "Ctrl+Shift+F"},
+  {"command": "text.copy", "keys": "Ctrl+C"},
+  {"command": "text.cut", "keys": "Ctrl+X"},
+  {"command": "text.deleteToLineEnd", "keys": "Ctrl+Delete"},
+  {"command": "text.deleteToLineStart", "keys": "Ctrl+Backspace"},
+  {"command": "text.paste", "keys": "Ctrl+V"},
+  {"command": "text.redo", "keys": "Ctrl+Shift+Z"},
+  {"command": "text.selectAll", "keys": "Ctrl+A"},
+  {"command": "text.toggleComment", "keys": "Ctrl+/"},
+  {"command": "text.undo", "keys": "Ctrl+Z"},
+  {"command": "view.refreshSidebar", "keys": ["r", "Shift+R"]},
+  {"command": "view.showChanges", "keys": "Ctrl+3"},
+  {"command": "view.showCommitHistory", "keys": "Ctrl+4"},
+  {"command": "view.showExplorer", "keys": "Ctrl+1"},
+  {"command": "view.showPullRequests", "keys": "Ctrl+5"},
+  {"command": "view.showSearch", "keys": "Ctrl+2"},
+  {"command": "view.toggleInlineDiff", "keys": []},
+  {"command": "view.toggleSidebarFocus", "keys": "F2"},
   {"command": "workbench.goToFile", "keys": "Ctrl+G"},
   {"command": "workbench.openCommandPalette", "keys": "Ctrl+P"},
   {"command": "workbench.openContextMenu", "keys": "F7"},
-  {"command": "workbench.refresh", "keys": "F5"},
-  {"command": "workspace.findInFiles", "keys": "Ctrl+Shift+F"},
-  {"command": "workspace.openRecent", "keys": "Ctrl+R"}
+  {"command": "workbench.openRecentWorkspace", "keys": "Ctrl+R"},
+  {"command": "workbench.quit", "keys": "Ctrl+Q"},
+  {"command": "workbench.refresh", "keys": "F5"}
 ]
 ```
 
-保存后，在命令面板执行「重新加载 VL」。
+保存后，在命令面板执行「工作台：重新加载 VL」。
 
 省略配置项时使用默认键位。`keys` 可以填写单键、组合键或多个键位组成的数组。设为 `[]` 时，该操作没有快捷键。键名不区分大小写，按住 Shift 的组合键须写成 `Shift+S` 这样的形式。
 
 快捷键沿用对应操作的焦点规则。遇到未知命令、无效键位或自定义 `when` 条件，VL 会提示并跳过该条配置。
+
+`view.showSearch` 和 `search.findInFiles` 都能打开搜索，可分别设置快捷键。焦点在资源管理器的文件树时，`editor.splitRight` 会在右侧打开选中的文件。`diff.` 开头的快捷键仅在差异视图中生效。
+
+## 其他命令 ID
+
+以下 ID 可在命令面板中搜索。可自定义快捷键的命令见上面的 JSON 示例。可用命令取决于当前文件、工作区和焦点。
+
+| 操作 | 命令 ID |
+| --- | --- |
+| 保存并关闭、保持标签页打开、更改语法高亮 | `editor.saveAndClose`、`editor.keepTabOpen`、`editor.changeSyntaxHighlighting` |
+| 新建文件夹、在右侧打开选中文件 | `file.newFolder`、`file.openToRight` |
+| 在编辑器或多个文件中替换 | `search.replaceInEditor`、`search.replaceInFiles` |
+| 选择颜色主题、代码缩略图样式、状态栏样式 | `appearance.selectColorTheme`、`appearance.selectMinimapStyle`、`appearance.selectStatusBarStyle` |
+| 切换侧边栏位置、重置侧边栏宽度 | `appearance.toggleSidebarPosition`、`appearance.resetSidebarWidth` |
+| 选择显示语言、切换 Vim 模式 | `preferences.selectDisplayLanguage`、`preferences.toggleVimMode` |
+| 初始化仓库、查看文件历史、在 GitHub 打开仓库 | `git.init`、`git.showFileHistory`、`git.openOnGitHub` |
+| 全部暂存、全部取消暂存、提交 | `git.stageAll`、`git.unstageAll`、`git.commit` |
+| 创建分支、签出分支或标签、发布分支 | `git.createBranch`、`git.checkout`、`git.publishBranch` |
+| 提取、拉取、推送、同步 | `git.fetch`、`git.pull`、`git.push`、`git.sync` |
+| 储藏更改、选择储藏方式、管理储藏 | `git.stash`、`git.stashWithOptions`、`git.manageStashes` |
+| 重新加载 VL | `workbench.reload` |

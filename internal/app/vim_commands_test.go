@@ -198,7 +198,7 @@ func TestVimSaveAndQuitCommands(t *testing.T) {
 
 			typeVimCommand(m, tc.command)
 			rows := m.filteredActions()
-			if len(rows) != 1 || rows[0].label == "" || !strings.Contains(plain(m.pickerRow(rows[0], 0, 70, -1)), rows[0].label) {
+			if len(rows) == 0 || rows[0].label == "" || !strings.Contains(plain(m.pickerRow(rows[0], 0, 70, -1)), rows[0].label) {
 				t.Fatal("picker did not display the command's action label")
 			}
 			drain(t, m, press(m, "enter"))

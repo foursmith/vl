@@ -22,7 +22,7 @@ func (m *Model) LoadKeybindings() error {
 		m.workbenchKeymap, err = loadWorkbenchKeymap(path)
 	}
 	if err != nil {
-		m.notice = m.tr("Invalid keybindings: %s", err.Error())
+		m.notice = m.tr("Keyboard shortcuts: %s", err.Error())
 	}
 	return err
 }
@@ -65,8 +65,10 @@ func loadWorkbenchKeymap(path string) (*workbenchKeymap, error) {
 	}
 	var firstError error
 	skipped := 0
+	updates := make(map[int]string)
 	for i, entry := range entries {
-		index, available := remaining[entry.Command]
+		id := canonicalCommandID(entry.Command)
+		index, available := remaining[id]
 		var shortcut key.Binding
 		var err error
 		switch {
@@ -84,7 +86,10 @@ func loadWorkbenchKeymap(path string) (*workbenchKeymap, error) {
 			}
 			continue
 		}
-		delete(remaining, entry.Command)
+		delete(remaining, id)
+		if id != entry.Command {
+			updates[i] = id
+		}
 		// Keep the command and its context, and put overrides after defaults
 		// so the last matching customized binding takes precedence.
 		rule := rules[index]
@@ -95,6 +100,17 @@ func loadWorkbenchKeymap(path string) (*workbenchKeymap, error) {
 	keymap := compileWorkbenchKeymap(rules)
 	if firstError != nil {
 		return keymap, fmt.Errorf("%s: skipped %d entries (%w)", path, skipped, firstError)
+	}
+	// Apply valid overrides even if we can't persist the new IDs. Never
+	// rewrite a file with skipped entries, including duplicate old/new IDs.
+	if len(updates) > 0 {
+		updated, err := jsonc.ReplaceArrayStrings(data, "command", updates)
+		if err == nil {
+			err = config.ReplaceKeybindings(path, data, updated)
+		}
+		if err != nil {
+			return keymap, fmt.Errorf("update command IDs in %s: %w", path, err)
+		}
 	}
 	return keymap, nil
 }

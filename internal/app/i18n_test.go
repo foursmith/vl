@@ -23,7 +23,7 @@ func TestDisplayLanguagePickerPersistsAndRestores(t *testing.T) {
 	m.input.SetValue(">language")
 	m.syncQuickPicker()
 	rows := m.filteredActions()
-	if len(rows) != 1 || rows[0].id != "language.select" {
+	if len(rows) != 1 || rows[0].id != "preferences.selectDisplayLanguage" {
 		t.Fatalf("language command not discoverable: %#v", rows)
 	}
 	m.selectPickerChoice()
@@ -95,24 +95,44 @@ func TestDisplayLanguagePreservesEditingAndFitsBothLanguages(t *testing.T) {
 }
 
 func TestChineseCommandsKeepStableOperationIDs(t *testing.T) {
-	m := tabWorkspace(t, 0)
+	m := tabWorkspace(t, 1)
 	defer m.Close()
-	english := m.actions()
-	m.SetDisplayLanguage("zh-CN")
-	chinese := m.actions()
-	if len(chinese) != len(english) {
-		t.Fatal("translation changed command availability")
+	categories := map[string]string{
+		"Appearance": "外观", "Editor": "编辑器", "File": "文件",
+		"Git": "Git", "Preferences": "首选项", "Search": "搜索",
+		"Text": "文本", "View": "视图", "Workbench": "工作台",
 	}
-	for i, action := range chinese {
-		if action.id != english[i].id {
-			t.Fatal("translation changed command identity")
+	check := func() {
+		t.Helper()
+		m.SetDisplayLanguage("en")
+		english := m.actions()
+		m.SetDisplayLanguage("zh-CN")
+		chinese := m.actions()
+		if len(chinese) != len(english) {
+			t.Fatal("translation changed command availability")
 		}
-		if action.label == english[i].label {
-			t.Errorf("command not translated: %s: %s", action.id, action.label)
+		seen := make(map[string]bool)
+		for i, en := range english {
+			zh := chinese[i]
+			if en.id == "" || seen[en.id] || zh.id != en.id || zh.key != en.key {
+				t.Fatalf("duplicate or inconsistent command: %q / %q", en.id, zh.id)
+			}
+			seen[en.id] = true
+			category, name, _ := strings.Cut(en.label, ": ")
+			group, translated, _ := strings.Cut(zh.label, "：")
+			if !strings.HasPrefix(en.id, strings.ToLower(category)+".") ||
+				categories[category] != group || name == "" || translated == "" || translated == name {
+				t.Errorf("%s: inconsistent command names %q / %q", en.id, en.label, zh.label)
+			}
 		}
 	}
+	m.sidebar, m.section = true, explorer
+	check()
+	m.openFile("file0.go")
+	check()
 	m.section = changes
 	m.snapshot.NoRepository = true
+	check()
 	if !strings.Contains(plain(strings.Join(m.sidebarLines(), "\n")), "初始化仓库") {
 		t.Fatal("folder placeholder not translated")
 	}

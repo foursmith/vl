@@ -172,12 +172,12 @@ func (m *Model) selectPickerChoice() tea.Cmd {
 		return nil
 	}
 	if a.run == nil {
-		if m.modal == "quick" && !m.commandPicker() && a.id != "" {
+		if m.modal == "quick" {
 			return m.openQuickFile(a.id, false)
 		}
 		return nil
 	}
-	if m.commandPicker() {
+	if m.commandPicker() && a.id != "" {
 		m.lastCommand = a.id
 	}
 	if m.modal == "themes" {
@@ -265,7 +265,11 @@ func (m *Model) clearQuickFilePicker() {
 }
 
 func (m *Model) commandPicker() bool {
-	return m.modal == "quick" && strings.HasPrefix(m.input.Value(), ">")
+	return m.modal == "quick" && isCommandQuery(m.input.Value())
+}
+
+func isCommandQuery(value string) bool {
+	return value != "" && strings.ContainsRune(":>/", rune(value[0]))
 }
 
 func (m *Model) openQuickPicker(value string) tea.Cmd {

@@ -6,7 +6,7 @@
 
 1. 按 `Ctrl+,`，或在命令面板选择**首选项：打开配置文件**。
 2. 在 `features` 下添加 `autoSwitchInputMethod`。如果已有 `features`，把这一项加到现有对象里。配置文件支持 JSONC 注释和尾逗号。
-3. 按 `Ctrl+S` 保存，再从命令面板执行**重新加载 VL**。
+3. 按 `Ctrl+S` 保存，再从命令面板执行**工作台：重新加载 VL**。
 
 ```json
 {

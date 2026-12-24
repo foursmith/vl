@@ -193,7 +193,7 @@ func TestRepositoryBranchClickTargetsFollowSidebarLayout(t *testing.T) {
 	clickRepositoryBranch(t, m, changes, "child space")
 	press(m, "esc")
 	for _, a := range m.actions() {
-		if a.id == "git.branch" {
+		if a.id == "git.createBranch" {
 			drain(t, m, a.run())
 			break
 		}

@@ -19,12 +19,21 @@ func TestQuickPositionCurrentAndOtherFile(t *testing.T) {
 	original.Edit("first\n中文value\nlast")
 	m.sidebarVisible = false
 	m.section = history
-	m.openQuickFiles()
-	m.Update(tea.PasteMsg{Content: ":2:3"})
-	drain(t, m, press(m, "enter"))
-	line, col := original.Position()
-	if line != 1 || col != 2 || m.sidebarVisible || m.sidebar || m.section != history || !original.Dirty() {
-		t.Fatalf("current-file jump disturbed state: line=%d col=%d", line, col)
+	m.lastCommand = string(commandSave)
+	for _, prefix := range []string{":", ">", "/"} {
+		original.SetPosition(0, 0)
+		m.openQuickFiles()
+		m.Update(tea.PasteMsg{Content: prefix + "2:3"})
+		rows := m.filteredActions()
+		if !m.commandPicker() || len(rows) != 1 || rows[0].label != "Editor: Go to Line 2, Column 3" {
+			t.Fatalf("%s2:3 did not offer the target position: %+v", prefix, rows)
+		}
+		drain(t, m, press(m, "enter"))
+		line, col := original.Position()
+		if line != 1 || col != 2 || m.modal != "" || m.sidebarVisible || m.sidebar || m.section != history ||
+			!original.Dirty() || m.lastCommand != string(commandSave) {
+			t.Fatalf("%s2:3 disturbed editor state or history: line=%d col=%d", prefix, line, col)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(m.repo.Root, "file1.go"), []byte("first\nsecond\nthird"), 0644); err != nil {
 		t.Fatal(err)
@@ -38,8 +47,8 @@ func TestQuickPositionCurrentAndOtherFile(t *testing.T) {
 	l := m.pickerLayout(rows)
 	_, cmd := m.Update(tea.MouseClickMsg{X: l.x + 2, Y: l.y + 3, Button: tea.MouseLeft})
 	drain(t, m, cmd)
-	line, col = m.document().Position()
-	if line != 2 || col != 1 || !strings.HasSuffix(m.document().Path, "file1.go") || !original.Dirty() || m.lastCommand != "" {
+	line, col := m.document().Position()
+	if line != 2 || col != 1 || !strings.HasSuffix(m.document().Path, "file1.go") || !original.Dirty() || m.lastCommand != string(commandSave) {
 		t.Fatal("file jump lost position, unsaved document, or command history")
 	}
 }
@@ -55,7 +64,7 @@ func TestQuickPositionInvalidInputAndFailedOpen(t *testing.T) {
 	}
 	m.openFile("file0.go")
 	d := m.document()
-	for _, query := range []string{":", ":0", ":2:0", ":2:x", ":1:2:3", ":9999999999999999999999999"} {
+	for _, query := range []string{":0", ":2:", ":2:0", ":2:x", ":1:2:3", ":9999999999999999999999999"} {
 		m.openQuickFiles()
 		m.Update(tea.PasteMsg{Content: query})
 		press(m, "enter")

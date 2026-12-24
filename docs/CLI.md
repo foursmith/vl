@@ -60,4 +60,4 @@ Place preview options after `preview` and before the file path.
 | `--color MODE` | Use `auto` (the default), `always`, or `never`. Use `always` to keep ANSI colors in a pipe. |
 | `--theme ID` | Use a syntax theme when color is enabled. Defaults to the saved theme for the current appearance. |
 
-To override a file’s syntax, click the language in the editor’s status bar or run **Change Syntax Highlighting**. VL saves the choice per file and uses it for `vl preview`.
+To override a file’s syntax, click the language in the editor’s status bar or run **Editor: Change Syntax Highlighting…**. VL saves the choice per file and uses it for `vl preview`.

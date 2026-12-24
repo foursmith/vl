@@ -6,7 +6,7 @@ VL can switch to your preferred input method when you return to keyboard navigat
 
 1. Press `Ctrl+,` or choose **Preferences: Open Configuration File** from the command palette.
 2. Add `autoSwitchInputMethod` under `features`. If `features` already exists, add the setting inside it. The configuration accepts JSONC comments and trailing commas.
-3. Save with `Ctrl+S` and run **Reload VL** from the command palette.
+3. Save with `Ctrl+S` and run **Workbench: Reload VL** from the command palette.
 
 ```json
 {

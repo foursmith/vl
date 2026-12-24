@@ -19,13 +19,12 @@ type navigationItem struct {
 var sidebarTabs = [...]struct {
 	section section
 	icon    uiSymbol
-	command commandID
 }{
-	{explorer, symbolExplorer, commandExplorer},
-	{search, symbolSearch, commandSearch},
-	{changes, symbolBranch, commandChanges},
-	{history, symbolHistory, commandHistory},
-	{pullRequests, symbolPullRequest, commandPullRequests},
+	{explorer, symbolExplorer},
+	{search, symbolSearch},
+	{changes, symbolBranch},
+	{history, symbolHistory},
+	{pullRequests, symbolPullRequest},
 }
 
 const (

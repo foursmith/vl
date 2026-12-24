@@ -18,7 +18,7 @@ func matchesShortcut(name string, binding key.Binding) bool {
 // App-level bindings are grouped by the surface that owns the input.
 // Commands, menus and hints use the same binding for their display.
 const (
-	sidebarRefreshRuleID = "sidebar.refresh"
+	sidebarRefreshRuleID = "view.refreshSidebar"
 	leftArrow            = "left"
 	rightArrow           = "right"
 	upArrow              = "up"
@@ -46,11 +46,11 @@ var workbenchKeybindings = []workbenchShortcut{
 	{binding: binding("Ctrl+,", "Open Configuration File", "ctrl+,"), context: fromSearch, command: commandOpenConfig},
 	{context: fromSearch, command: commandOpenKeybindings},
 	{binding: binding("Ctrl+Shift+F", "Search", "ctrl+shift+f", "ctrl+shift+F"), context: workspaceOnly | fromSearch, command: commandSearch},
-	{binding: binding("Ctrl+1", "First sidebar tab", "ctrl+1"), context: workspaceOnly | fromSearch, command: sidebarTabCommands[0]},
-	{binding: binding("Ctrl+2", "Second sidebar tab", "ctrl+2"), context: workspaceOnly | fromSearch, command: sidebarTabCommands[1]},
-	{binding: binding("Ctrl+3", "Third sidebar tab", "ctrl+3"), context: workspaceOnly | fromSearch, command: sidebarTabCommands[2]},
-	{binding: binding("Ctrl+4", "Fourth sidebar tab", "ctrl+4"), context: workspaceOnly | fromSearch, command: sidebarTabCommands[3]},
-	{binding: binding("Ctrl+5", "Fifth sidebar tab", "ctrl+5"), context: workspaceOnly | fromSearch, command: sidebarTabCommands[4]},
+	{binding: binding("Ctrl+1", "First sidebar tab", "ctrl+1"), context: workspaceOnly | fromSearch, command: commandExplorer},
+	{binding: binding("Ctrl+2", "Second sidebar tab", "ctrl+2"), context: workspaceOnly | fromSearch, command: commandShowSearch},
+	{binding: binding("Ctrl+3", "Third sidebar tab", "ctrl+3"), context: workspaceOnly | fromSearch, command: commandChanges},
+	{binding: binding("Ctrl+4", "Fourth sidebar tab", "ctrl+4"), context: workspaceOnly | fromSearch, command: commandHistory},
+	{binding: binding("Ctrl+5", "Fifth sidebar tab", "ctrl+5"), context: workspaceOnly | fromSearch, command: commandPullRequests},
 	{binding: binding("F12", "Toggle sidebar visibility", "f12"), context: workspaceOnly | fromSearch, command: commandSidebar},
 	{binding: binding("F2", "Switch focus", "f2"), context: workspaceOnly | fromSearch, command: commandFocus},
 	{binding: binding("F5", "Refresh", "f5"), context: fromSearchFields, command: commandRefresh},

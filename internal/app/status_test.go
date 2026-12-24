@@ -241,7 +241,7 @@ func TestStatusBarStylePickerPersistsAndRestores(t *testing.T) {
 		m.openPalette()
 		m.input.SetValue(">Status Bar Style")
 		m.syncQuickPicker()
-		if rows := m.filteredActions(); len(rows) != 1 || rows[0].id != "statusBar.style" {
+		if rows := m.filteredActions(); len(rows) != 1 || rows[0].id != "appearance.selectStatusBarStyle" {
 			t.Fatalf("status bar style command not discoverable: %#v", rows)
 		}
 		drain(t, m, m.selectPickerChoice())

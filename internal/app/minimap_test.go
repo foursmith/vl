@@ -36,7 +36,7 @@ func TestMinimapPickerSavesAndAppliesSelection(t *testing.T) {
 		drain(t, m, press(m, "ctrl+p"))
 		m.input.SetValue(">Minimap")
 		m.syncQuickPicker()
-		if rows := m.filteredActions(); len(rows) != 1 || rows[0].id != "minimap.select" {
+		if rows := m.filteredActions(); len(rows) != 1 || rows[0].id != "appearance.selectMinimapStyle" {
 			t.Fatalf("expected one minimap command, got %#v", rows)
 		}
 		drain(t, m, m.selectPickerChoice())

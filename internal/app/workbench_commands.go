@@ -9,51 +9,58 @@ import (
 type commandID string
 
 const (
-	commandQuit      commandID = "app.quit"
-	commandCopy      commandID = "edit.copy"
-	commandCut       commandID = "edit.cut"
-	commandPaste     commandID = "edit.paste"
-	commandSelectAll commandID = "edit.selectAll"
+	commandQuit        commandID = "workbench.quit"
+	commandFiles       commandID = "workbench.goToFile"
+	commandRecent      commandID = "workbench.openRecentWorkspace"
+	commandPalette     commandID = "workbench.openCommandPalette"
+	commandReload      commandID = "workbench.reload"
+	commandRefresh     commandID = "workbench.refresh"
+	commandContextMenu commandID = "workbench.openContextMenu"
 
-	commandDeleteToLineStart commandID = "edit.deleteToLineStart"
-	commandDeleteToLineEnd   commandID = "edit.deleteToLineEnd"
-
-	commandUndo            commandID = "edit.undo"
-	commandRedo            commandID = "edit.redo"
-	commandToggleComment   commandID = "edit.toggleComment"
-	commandFiles           commandID = "workbench.goToFile"
-	commandRecent          commandID = "workspace.openRecent"
-	commandPalette         commandID = "workbench.openCommandPalette"
 	commandOpenConfig      commandID = "preferences.openConfig"
 	commandOpenKeybindings commandID = "preferences.openKeybindings"
-	commandReload          commandID = "app.reload"
-	commandSearch          commandID = "workspace.findInFiles"
-	commandExplorer        commandID = "view.explorer"
-	commandNewFile         commandID = "explorer.newFile"
-	commandRenameEntry     commandID = "explorer.rename"
-	commandRenameAtEnd     commandID = "explorer.renameAtEnd"
-	commandChanges         commandID = "view.changes"
-	commandHistory         commandID = "view.history"
-	commandPullRequests    commandID = "view.pullRequests"
-	commandSidebar         commandID = "sidebar.toggleVisibility"
-	commandFocus           commandID = "sidebar.toggleFocus"
-	commandRefresh         commandID = "workbench.refresh"
-	commandDiffLayout      commandID = "diff.toggleLayout"
-	commandToggleWordWrap  commandID = "editor.toggleWordWrap"
-	commandSave            commandID = "file.save"
-	commandClose           commandID = "editor.closeTab"
-	commandCloseOthers     commandID = "editor.closeOtherTabs"
-	commandCloseAll        commandID = "editor.closeAllTabs"
-	commandFind            commandID = "edit.findInFile"
-	commandContextMenu     commandID = "workbench.openContextMenu"
-	commandPreviousTab     commandID = "editor.previousTab"
-	commandNextTab         commandID = "editor.nextTab"
-	commandSplitRight      commandID = "editor.splitRight"
-	commandSplitDown       commandID = "editor.splitDown"
-	commandNextGroup       commandID = "editor.focusNextGroup"
-	commandPreviousGroup   commandID = "editor.focusPreviousGroup"
-	commandJoinGroups      commandID = "editor.joinGroups"
-	commandSaveAndClose    commandID = "file.saveAndClose"
+
+	commandSidebar commandID = "appearance.toggleSidebarVisibility"
+
+	commandExplorer     commandID = "view.showExplorer"
+	commandChanges      commandID = "view.showChanges"
+	commandHistory      commandID = "view.showCommitHistory"
+	commandPullRequests commandID = "view.showPullRequests"
+	commandFocus        commandID = "view.toggleSidebarFocus"
+	commandDiffLayout   commandID = "view.toggleInlineDiff"
+	commandShowSearch   commandID = "view.showSearch"
+
+	commandNewFile     commandID = "file.newFile"
+	commandRenameEntry commandID = "file.rename"
+	commandRenameAtEnd commandID = "file.renameAtEnd"
+	commandOpenRight   commandID = "file.openToRight"
+
+	commandToggleWordWrap commandID = "editor.toggleWordWrap"
+	commandSave           commandID = "editor.save"
+	commandClose          commandID = "editor.close"
+	commandCloseOthers    commandID = "editor.closeOtherTabs"
+	commandCloseAll       commandID = "editor.closeAllTabs"
+	commandPreviousTab    commandID = "editor.previousTab"
+	commandNextTab        commandID = "editor.nextTab"
+	commandSplitRight     commandID = "editor.splitRight"
+	commandSplitDown      commandID = "editor.splitDown"
+	commandNextGroup      commandID = "editor.focusNextGroup"
+	commandPreviousGroup  commandID = "editor.focusPreviousGroup"
+	commandJoinGroups     commandID = "editor.joinAllGroups"
+	commandSaveAndClose   commandID = "editor.saveAndClose"
+
+	commandCopy              commandID = "text.copy"
+	commandCut               commandID = "text.cut"
+	commandPaste             commandID = "text.paste"
+	commandSelectAll         commandID = "text.selectAll"
+	commandDeleteToLineStart commandID = "text.deleteToLineStart"
+	commandDeleteToLineEnd   commandID = "text.deleteToLineEnd"
+	commandUndo              commandID = "text.undo"
+	commandRedo              commandID = "text.redo"
+	commandToggleComment     commandID = "text.toggleComment"
+
+	commandSearch commandID = "search.findInFiles"
+	commandFind   commandID = "search.findInEditor"
 
 	commandPreviousHunk        commandID = "diff.previousHunk"
 	commandNextHunk            commandID = "diff.nextHunk"
@@ -64,21 +71,11 @@ const (
 	commandDiscardDiffFile     commandID = "diff.discardFile"
 )
 
-var sidebarTabCommands = [...]commandID{
-	"sidebar.showExplorer", "sidebar.showSearch", "sidebar.showChanges", "sidebar.showCommitHistory", "sidebar.showPullRequests",
-}
-
 // A workbench command can be invoked on the current selection or on an
 // explicit target supplied by a context menu. Tab identities survive reorder.
 func (m *Model) executeCommand(id commandID, tabKey string) tea.Cmd {
 	if isTextEditCommand(id) {
 		return m.executeTextEdit(id)
-	}
-	if index := slices.Index(sidebarTabCommands[:], id); index >= 0 {
-		if index >= len(sidebarTabs) {
-			return nil
-		}
-		id = sidebarTabs[index].command
 	}
 	switch id {
 	case commandQuit:
@@ -95,7 +92,7 @@ func (m *Model) executeCommand(id commandID, tabKey string) tea.Cmd {
 		return m.openConfig()
 	case commandOpenKeybindings:
 		return m.openKeybindings()
-	case commandSearch:
+	case commandSearch, commandShowSearch:
 		return m.openSearch()
 	case commandExplorer:
 		return m.selectSection(explorer)
@@ -213,10 +210,8 @@ func (m *Model) commandShortcutHint(id commandID) string {
 			return rule.binding.Help().Key
 		}
 	}
-	for index, tab := range sidebarTabs {
-		if tab.command == id && index < len(sidebarTabCommands) {
-			return m.commandShortcutHint(sidebarTabCommands[index])
-		}
+	if id == commandSearch {
+		return m.commandShortcutHint(commandShowSearch)
 	}
 	return ""
 }

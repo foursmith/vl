@@ -53,6 +53,48 @@ type objectMember struct {
 	lastEnd              int
 }
 
+// ReplaceArrayStrings edits an existing field on selected objects in a JSONC
+// array. Offsets in the normalized input also apply to the original source.
+func ReplaceArrayStrings(source []byte, key string, values map[int]string) ([]byte, error) {
+	clean, _, err := normalize(source)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(clean))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('[') || !json.Valid(clean) {
+		return nil, errors.New("invalid JSONC array")
+	}
+	var result []byte
+	offset, replaced := 0, 0
+	for i := 0; decoder.More(); i++ {
+		var item json.RawMessage
+		if err := decoder.Decode(&item); err != nil {
+			return nil, err
+		}
+		value, ok := values[i]
+		if !ok {
+			continue
+		}
+		if item[0] != '{' {
+			return nil, errors.New("expected a JSONC object")
+		}
+		member, err := findMember(item, key)
+		if err != nil || member.valueEnd == 0 || item[member.valueStart] != '"' {
+			return nil, errors.New("expected a JSONC string field")
+		}
+		start := int(decoder.InputOffset()) - len(item)
+		encoded, _ := json.Marshal(value)
+		result = append(result, source[offset:start+member.valueStart]...)
+		result = append(result, encoded...)
+		offset = start + member.valueEnd
+		replaced++
+	}
+	if replaced != len(values) {
+		return nil, errors.New("JSONC array index out of range")
+	}
+	return append(result, source[offset:]...), nil
+}
+
 func findMember(object []byte, key string) (objectMember, error) {
 	decoder := json.NewDecoder(bytes.NewReader(object))
 	if _, err := decoder.Token(); err != nil {

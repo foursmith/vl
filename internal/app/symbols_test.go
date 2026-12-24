@@ -135,7 +135,7 @@ func TestSidebarNavigationUsesActiveColorWithoutChangeDecoration(t *testing.T) {
 	}
 	m.section = changes
 	for _, a := range m.actions() {
-		if a.id == "view.changes" && a.label != "View: Changes" {
+		if a.id == "view.showChanges" && a.label != "View: Show Changes" {
 			t.Fatal("Changes command not renamed")
 		}
 	}

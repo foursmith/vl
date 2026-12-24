@@ -448,12 +448,16 @@ func TestVimColonReusesQuickPosition(t *testing.T) {
 	d.Edit("first\n中文value\nthird")
 	d.SetPosition(0, 2)
 	press(m, ":")
-	if m.modal != "quick" || m.input.Value() != ":" {
-		t.Fatal("colon did not open existing file picker in position mode")
+	if !m.commandPicker() || m.input.Value() != ":" || m.hasPickerIgnoreToggle() {
+		t.Fatal("colon did not open the command palette")
 	}
-	press(m, "enter")
-	if m.modal != "quick" || d.Cursor != 2 {
-		t.Fatal("empty line number moved cursor or closed picker")
+	press(m, "2")
+	if rows := m.filteredActions(); !m.commandPicker() || len(rows) != 1 || rows[0].label != "Editor: Go to Line 2" || d.Cursor != 2 {
+		t.Fatal("a line number did not offer a go-to-line command")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if !m.commandPicker() || len(m.filteredActions()) != len(m.actions()) {
+		t.Fatal("deleting the line number did not restore the command palette")
 	}
 	m.Update(tea.PasteMsg{Content: "2:3"})
 	drain(t, m, press(m, "enter"))

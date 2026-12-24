@@ -51,7 +51,7 @@ func (m *Model) fileHistoryPath() string {
 }
 
 func (m *Model) fileHistoryAction(path string) action {
-	return action{id: "git.fileHistory", label: m.tr("Show File History"), run: func() tea.Cmd {
+	return action{id: "git.showFileHistory", label: m.tr("Show File History"), run: func() tea.Cmd {
 		return m.openFileHistory(path)
 	}}
 }

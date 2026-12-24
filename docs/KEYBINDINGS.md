@@ -27,7 +27,7 @@ Press keys joined with `+` together. Press sequences such as `gg` and `Space w` 
 
 Each group has its own tab bar. Click the split button on the right of the bar to split right, or hold `Alt` and click to split down. If your terminal sends the same key for both shortcuts, press `F7` in the editor and choose **Split Down**. In Explorer, hold `Alt` and click a file to open it to the right.
 
-Drag a divider to resize the groups. When space is tight, only the focused group is visible. To merge the groups, press `Ctrl+P` and choose **View: Join All Editor Groups**.
+Drag a divider to resize the groups. When space is tight, only the focused group is visible. To merge the groups, press `Ctrl+P` and choose **Editor: Join All Groups**.
 
 Views of the same file share changes and undo history. Each view keeps its own cursor and scroll position. When you reopen a workspace, VL restores the split layout, each group's tabs, and the focused group.
 
@@ -59,9 +59,27 @@ Use `Space dd`, `Space cc`, or `Space yy` to write a line to the system clipboar
 | First / last item | `Home` / `End`. Sidebar lists and menus also accept `gg` / `G`. |
 | A specific distance or position | Sidebar lists and menus accept counts. `3j` moves down three items. `5gg` or `5G` selects the fifth item. |
 
-**Go to File** filters by file name or path without requiring Git. Type `src/main.go:42:8` to open a file at line 42, column 8, or `:42` to jump to line 42 in the current file. In workspace mode, `F4` toggles ignored files. Type `>` to switch to the command palette.
+**Go to File** filters by file name or path without requiring Git. Type `src/main.go:42:8` to open a file at line 42, column 8. In workspace mode, `F4` toggles ignored files. Use `./` to search for a file whose name starts with a command prefix.
 
 **Path completion** appears when you type `./` or `../` in the editor. Use the arrow keys, `Ctrl+K` / `Ctrl+J`, or the paging keys to choose a candidate. Press `Tab` to insert it.
+
+## Command palette
+
+Press `Ctrl+P` or start a Go to File query with `:`, `>`, or `/`. All three prefixes accept command names, IDs, [aliases](VIM.md#command-aliases), and line numbers. For example, `:sp`, `>sp`, and `/sp` all split the editor down. Type `:42` to jump to line 42 in the current file or `>42:8` to specify column 8. Delete the prefix to return to file search.
+
+Type `>editor:` to filter by category in English. Command IDs work in every language. Try `>editor.` to list editor commands or `>editor.save` to select Save. Commands ending in `…` open a prompt or picker.
+
+| Category | Actions |
+| --- | --- |
+| Editor | Save, close, switch tabs, split or join groups, change syntax highlighting and word wrap |
+| File | Create or rename files and folders, open the selected file to the right |
+| Text | Copy, cut, paste, select, delete, undo, redo, toggle comments |
+| Search | Find and replace in the editor or across files |
+| View | Show sidebar views, switch the diff layout |
+| Appearance | Choose a theme, minimap and status bar styles, adjust the sidebar |
+| Preferences | Open configuration and shortcut files, select a language, toggle Vim mode |
+| Git | Review file history, stage, commit, manage branches and stashes, sync, open GitHub |
+| Workbench | Open recent workspaces, refresh, reload or quit VL |
 
 ## Find and Replace
 
@@ -95,9 +113,9 @@ Use `h` / `←` to select the parent without changing its fold state. Use `l` / 
 
 File operations act on one entry at a time, including its children if it is a folder. Save the source file before copying. Paste stays within the workspace, protects existing destinations, skips `.git`, and rejects symlinks and special files.
 
-You can also choose **Rename…** from the file or folder menu, or **Explorer: Rename** from the command palette. Open tabs follow the new paths and keep their unsaved edits. Rename protects existing destinations and blocks moves that would break a Git submodule or linked worktree.
+You can also choose **Rename…** from the file or folder menu, or **File: Rename…** from the command palette. Open tabs follow the new paths and keep their unsaved edits. Rename protects existing destinations and blocks moves that would break a Git submodule or linked worktree.
 
-In the outline or timeline, `j` / `k` select a row, `Enter` / `l` / `→` jump to the heading or keep the history diff, `h` / `←` collapse the panel, and `Esc` returns focus to the tree. Expanding either panel collapses the other. The file menu and command palette also offer **Show File History**.
+In the outline or timeline, `j` / `k` select a row, `Enter` / `l` / `→` jump to the heading or keep the history diff, `h` / `←` collapse the panel, and `Esc` returns focus to the tree. Expanding either panel collapses the other. Choose **Show File History** from the file menu or **Git: Show File History** from the command palette.
 
 ### Changes
 
@@ -145,7 +163,7 @@ In Insert mode or with Vim disabled, `Home` / `End` go to the start / end of the
 
 Press `Alt+Z` or run **Editor: Toggle Word Wrap**. With wrap on, `↑` / `↓` move by screen row in Insert mode or with Vim disabled. In Vim Normal and Visual modes, use `gj` / `gk` to move by screen row.
 
-Use **Toggle Vim Mode** in the command palette to enable or disable Vim. See the [Vim guide](VIM.md) for more commands.
+Use **Preferences: Toggle Vim Mode** in the command palette to enable or disable Vim. See the [Vim guide](VIM.md) for more commands.
 
 ### Markdown editing
 
@@ -170,63 +188,86 @@ Your terminal may intercept `Ctrl+Shift+T` or `Ctrl+Shift+F`, or fail to disting
 
 Run **Preferences: Open Keyboard Shortcuts File** from the command palette to edit `~/.config/vl/keybindings.json`. Copy the example below to start with every configurable shortcut and its default keys.
 
+When VL starts or reloads, it updates old command IDs such as `file.save` to `editor.save` in place. Your keys, comments, and formatting stay intact. If an entry is invalid or two entries refer to the same command, VL reports the problem and leaves the file unchanged. Full old IDs still work in the command palette.
+
 ```json
 [
-  {"command": "app.quit", "keys": "Ctrl+Q"},
+  {"command": "appearance.toggleSidebarVisibility", "keys": "F12"},
   {"command": "diff.discardFile", "keys": "Shift+D"},
   {"command": "diff.discardSelectionOrHunk", "keys": "d"},
   {"command": "diff.nextHunk", "keys": "]"},
   {"command": "diff.previousHunk", "keys": "["},
   {"command": "diff.toggleContextLines", "keys": "Enter"},
-  {"command": "diff.toggleLayout", "keys": []},
   {"command": "diff.toggleStageFile", "keys": "Shift+S"},
   {"command": "diff.toggleStageSelectionOrHunk", "keys": "s"},
-  {"command": "edit.copy", "keys": "Ctrl+C"},
-  {"command": "edit.cut", "keys": "Ctrl+X"},
-  {"command": "edit.deleteToLineEnd", "keys": "Ctrl+Delete"},
-  {"command": "edit.deleteToLineStart", "keys": "Ctrl+Backspace"},
-  {"command": "edit.findInFile", "keys": "Ctrl+F"},
-  {"command": "edit.paste", "keys": "Ctrl+V"},
-  {"command": "edit.redo", "keys": "Ctrl+Shift+Z"},
-  {"command": "edit.selectAll", "keys": "Ctrl+A"},
-  {"command": "edit.toggleComment", "keys": "Ctrl+/"},
-  {"command": "edit.undo", "keys": "Ctrl+Z"},
+  {"command": "editor.close", "keys": "Ctrl+W"},
   {"command": "editor.closeAllTabs", "keys": []},
   {"command": "editor.closeOtherTabs", "keys": "Ctrl+Shift+W"},
-  {"command": "editor.closeTab", "keys": "Ctrl+W"},
   {"command": "editor.focusNextGroup", "keys": "F6"},
   {"command": "editor.focusPreviousGroup", "keys": "Shift+F6"},
-  {"command": "editor.joinGroups", "keys": []},
+  {"command": "editor.joinAllGroups", "keys": []},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "editor.save", "keys": "Ctrl+S"},
   {"command": "editor.splitDown", "keys": "Ctrl+Shift+\\"},
   {"command": "editor.splitRight", "keys": "Ctrl+\\"},
   {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
-  {"command": "explorer.newFile", "keys": "c"},
-  {"command": "explorer.rename", "keys": "i"},
-  {"command": "explorer.renameAtEnd", "keys": "a"},
-  {"command": "file.save", "keys": "Ctrl+S"},
+  {"command": "file.newFile", "keys": "c"},
+  {"command": "file.rename", "keys": "i"},
+  {"command": "file.renameAtEnd", "keys": "a"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},
-  {"command": "sidebar.refresh", "keys": ["r", "Shift+R"]},
-  {"command": "sidebar.showChanges", "keys": "Ctrl+3"},
-  {"command": "sidebar.showCommitHistory", "keys": "Ctrl+4"},
-  {"command": "sidebar.showExplorer", "keys": "Ctrl+1"},
-  {"command": "sidebar.showPullRequests", "keys": "Ctrl+5"},
-  {"command": "sidebar.showSearch", "keys": "Ctrl+2"},
-  {"command": "sidebar.toggleFocus", "keys": "F2"},
-  {"command": "sidebar.toggleVisibility", "keys": "F12"},
+  {"command": "search.findInEditor", "keys": "Ctrl+F"},
+  {"command": "search.findInFiles", "keys": "Ctrl+Shift+F"},
+  {"command": "text.copy", "keys": "Ctrl+C"},
+  {"command": "text.cut", "keys": "Ctrl+X"},
+  {"command": "text.deleteToLineEnd", "keys": "Ctrl+Delete"},
+  {"command": "text.deleteToLineStart", "keys": "Ctrl+Backspace"},
+  {"command": "text.paste", "keys": "Ctrl+V"},
+  {"command": "text.redo", "keys": "Ctrl+Shift+Z"},
+  {"command": "text.selectAll", "keys": "Ctrl+A"},
+  {"command": "text.toggleComment", "keys": "Ctrl+/"},
+  {"command": "text.undo", "keys": "Ctrl+Z"},
+  {"command": "view.refreshSidebar", "keys": ["r", "Shift+R"]},
+  {"command": "view.showChanges", "keys": "Ctrl+3"},
+  {"command": "view.showCommitHistory", "keys": "Ctrl+4"},
+  {"command": "view.showExplorer", "keys": "Ctrl+1"},
+  {"command": "view.showPullRequests", "keys": "Ctrl+5"},
+  {"command": "view.showSearch", "keys": "Ctrl+2"},
+  {"command": "view.toggleInlineDiff", "keys": []},
+  {"command": "view.toggleSidebarFocus", "keys": "F2"},
   {"command": "workbench.goToFile", "keys": "Ctrl+G"},
   {"command": "workbench.openCommandPalette", "keys": "Ctrl+P"},
   {"command": "workbench.openContextMenu", "keys": "F7"},
-  {"command": "workbench.refresh", "keys": "F5"},
-  {"command": "workspace.findInFiles", "keys": "Ctrl+Shift+F"},
-  {"command": "workspace.openRecent", "keys": "Ctrl+R"}
+  {"command": "workbench.openRecentWorkspace", "keys": "Ctrl+R"},
+  {"command": "workbench.quit", "keys": "Ctrl+Q"},
+  {"command": "workbench.refresh", "keys": "F5"}
 ]
 ```
 
-After editing and saving the file, run **Reload VL** from the command palette.
+After editing and saving the file, run **Workbench: Reload VL** from the command palette.
 
 Omit an entry to use its default. Set `keys` to a shortcut such as `F8` or `Alt+1`, an array of alternative shortcuts, or `[]` to leave the action without a shortcut. Key names are case-insensitive. Write `Shift+S` for the shifted key.
 
 Bindings use the action's built-in focus rules. VL reports and skips entries with unknown commands, invalid keys, or a custom `when` condition.
+
+`view.showSearch` and `search.findInFiles` open Search with independent shortcuts. `editor.splitRight` opens the selected file to the right when the Explorer tree has focus. The `diff.` shortcuts act inside a diff.
+
+## Additional command IDs
+
+Use these IDs in the command palette. Only the commands in the JSON example above accept custom shortcuts. Availability depends on the active file, workspace, and focus.
+
+| Action | Command IDs |
+| --- | --- |
+| Save and close, keep a tab open, change syntax highlighting | `editor.saveAndClose`, `editor.keepTabOpen`, `editor.changeSyntaxHighlighting` |
+| Create a folder, open the selection to the right | `file.newFolder`, `file.openToRight` |
+| Replace in the editor or across files | `search.replaceInEditor`, `search.replaceInFiles` |
+| Select a color theme, minimap style, or status bar style | `appearance.selectColorTheme`, `appearance.selectMinimapStyle`, `appearance.selectStatusBarStyle` |
+| Move the sidebar or reset its width | `appearance.toggleSidebarPosition`, `appearance.resetSidebarWidth` |
+| Select a language or toggle Vim mode | `preferences.selectDisplayLanguage`, `preferences.toggleVimMode` |
+| Initialize a repository, view file history, open the repository on GitHub | `git.init`, `git.showFileHistory`, `git.openOnGitHub` |
+| Stage all, unstage all, commit | `git.stageAll`, `git.unstageAll`, `git.commit` |
+| Create a branch, check out a branch or tag, publish a branch | `git.createBranch`, `git.checkout`, `git.publishBranch` |
+| Fetch, pull, push, sync | `git.fetch`, `git.pull`, `git.push`, `git.sync` |
+| Stash changes, choose stash options, manage stashes | `git.stash`, `git.stashWithOptions`, `git.manageStashes` |
+| Reload VL | `workbench.reload` |
